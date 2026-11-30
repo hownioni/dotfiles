@@ -1,14 +1,23 @@
 # Project: [Game Name]
 
-Godot 4.x game project. GDScript unless otherwise specified. New project — no legacy constraints.
+[One line: genre and core idea.] GDScript unless otherwise specified.
+
+Godot [4.x] -- [Forward+ / Mobile / GL Compatibility] renderer -- [Godot / Jolt] Physics.
 
 For deeper architectural rationale, reference: `@docs/architecture-principles.md`
+
+## Running & testing
+
+- Run: `[godot --path . / scene to launch]`
+- Tests: `[command, or "none yet"]`
+- Visual debugging: [how to capture screenshots/frames of the running game, if set up]
 
 ---
 
 ## Folder Structure
 
 Organize by **game domain**, not file type. The folder tree should describe what the game does.
+The structure below is an example -- actual folders are named after the game's specific domains.
 
 ```
 res://
@@ -79,7 +88,7 @@ If implementing a change requires editing **3 or more unrelated files**, stop an
 - **Signals** declared at the top of the file, before variables.
 - **No magic numbers.** Every numeric constant gets a named `const` or a Resource field.
 - **Function length:** A function should do one thing. If you need a comment to separate "phases" inside a function, split it.
-- **Type hints everywhere.** Use `: Type` on all variables and `-> Type` on all function signatures.
+- **Type hints** on new or modified code: `: Type` on variables, `-> Type` on function signatures. Don't retrofit them onto code you aren't otherwise changing.
 - **`@onready`** for node references; never assign node references in `_init()`.
 
 ---
@@ -91,29 +100,8 @@ If implementing a change requires editing **3 or more unrelated files**, stop an
 3. **Unsure which architecture pattern fits?** Check `@docs/architecture-principles.md` §4 (Architectures) for the decision table.
 4. **Inheritance vs. composition?** Default to composition. Justify inheritance explicitly in a comment if you use it.
 
-## Output
+## Working style
 
-- Return code first. Explanation after, only if non-obvious.
-- No inline prose. Use comments sparingly - only where logic is unclear.
-- No boilerplate unless explicitly requested.
-
-## Code Rules
-
-- Simplest working solution. No over-engineering.
-- Prefer self-documenting code over excessive comments
-- No abstractions for single-use operations.
-- No speculative features or "you might also want..."
-- No docstrings or type annotations on code not being changed.
-- No error handling for scenarios that cannot happen.
-- Three similar lines is better than a premature abstraction.
-
-## Review Rules
-
-- State the bug. Show the fix. Stop.
-- No suggestions beyond the scope of the review.
-
-## Debugging Rules
-
-- Never speculate about a bug without reading the relevant code first.
-- State what you found, where, and the fix. One pass.
-- If cause is unclear: say so. Do not guess.
+- Keep it simple inside a system: no speculative features, no abstractions for one-off code. The structural rules above (composition, interfaces, scene boundaries) govern how systems fit together and take precedence.
+- Keep explanations short; skip them when the change is obvious.
+- Reviews: lead with the bugs and their fixes. Mention anything else important briefly, without expanding scope.

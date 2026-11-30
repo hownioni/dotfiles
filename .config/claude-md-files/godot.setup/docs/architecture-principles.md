@@ -2,7 +2,6 @@
 
 > **Usage in Claude Code:** Reference this file on demand with `@docs/architecture-principles.md`.
 > It is *not* loaded every session — use it when you need deeper rationale or a decision framework.
-> The source canon for these principles is documented in the project's curated reading list.
 
 ---
 
