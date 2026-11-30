@@ -18,6 +18,19 @@
     ],
     "defaultMode": "auto"
   },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/guard-learning-lines.sh\""
+          }
+        ]
+      }
+    ]
+  },
   "statusLine": {
     "type": "command",
     "command": "bash ~/.claude/statusline.sh"
@@ -30,7 +43,7 @@
     "claude-md-management@anthropic-plugin-directory": true,
     "claude-code-setup@anthropic-plugin-directory": true,
     "commit-commands@anthropic-plugin-directory": false,
-    "superpowers@anthropic-plugin-directory": false
+    "superpowers@anthropic-plugin-directory": true
   },
   "theme": "auto",
   "editorMode": "vim",
