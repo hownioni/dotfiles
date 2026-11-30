@@ -18,8 +18,6 @@ if [[ -f "$HOME/.local/share/dotfiles/setup.sh" ]]; then
 	"$HOME/.local/share/dotfiles/setup.sh"
 fi
 
-year=$(date +%Y)
-
 export PATH="$PATH:$HOME/.local/bin"
 export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
 export EDITOR='nvim'
@@ -28,7 +26,7 @@ export DIFFPROG='nvim -d'
 export TERMINAL='kitty'
 export MANPAGER='nvim +Man!'
 export HOSTNAME
-export LEDGER_FILE=$HOME/Documents/cuentas/${year}.journal
+export LEDGER_FILE=$HOME/Documents/cuentas/main.journal
 [[ "$XDG_SESSION_TYPE" == "x11" ]] && export GTK_IM_MODULE=fcitx
 export QT_IM_MODULE=fcitx
 [[ "$XDG_SESSION_TYPE" == "wayland" ]] && export QT_IM_MODULES="wayland;fcitx"
@@ -38,5 +36,3 @@ export XMODIFIERS=@im=fcitx
 export MOZ_USE_XINPUT2=1
 export SUDO_ASKPASS=/usr/lib/seahorse/ssh-askpass
 export DMS_PRIVESC=sudo
-
-unset year

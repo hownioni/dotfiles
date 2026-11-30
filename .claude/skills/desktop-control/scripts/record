@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Screen recording with do-not-disturb handled for you.
+#   record start [FILE.mp4] [-- extra wf-recorder args]
+#       saves the current DND state, turns DND on, records niri's focused output at 30 fps
+#       (set RECORD_OUTPUT=NAME to pick another output)
+#       default FILE: ~/Videos/claude-recording-YYYYmmdd-HHMMSS.mp4
+#   record stop     stops with SIGINT (file finalized), restores the previous DND state
+#   record status
+set -euo pipefail
+
+STATE="${XDG_RUNTIME_DIR:-/tmp}/claude-record.state"
+LOG="${XDG_RUNTIME_DIR:-/tmp}/claude-record.log"
+
+restore_dnd() {
+    if [[ "$1" == true ]]; then
+        dms ipc call notifications enableDoNotDisturbIndefinitely >/dev/null
+    else
+        dms ipc call notifications disableDoNotDisturb >/dev/null
+    fi
+}
+
+case "${1:-status}" in
+start)
+    shift
+    if [[ -f "$STATE" ]]; then echo "record: already recording ($(cat "$STATE"))" >&2; exit 1; fi
+    file="$HOME/Videos/claude-recording-$(date +%Y%m%d-%H%M%S).mp4"
+    if [[ $# -gt 0 && "$1" != -- ]]; then file=$1; shift; fi
+    [[ "${1:-}" == -- ]] && shift
+    mkdir -p "$(dirname "$file")"
+
+    dnd_prev=$(dms ipc call notifications getDoNotDisturb | tr -d '[:space:]')
+    dms ipc call notifications enableDoNotDisturbIndefinitely >/dev/null
+
+    output="${RECORD_OUTPUT:-$(niri msg -j focused-output | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["name"])')}"
+    setsid wf-recorder -o "$output" -r 30 -y -f "$file" "$@" >"$LOG" 2>&1 < /dev/null &
+    pid=$!
+    sleep 1
+    if ! kill -0 "$pid" 2>/dev/null; then
+        restore_dnd "$dnd_prev"
+        echo "record: wf-recorder exited immediately; log:" >&2
+        tail -5 "$LOG" >&2
+        exit 1
+    fi
+    printf 'pid=%s\nfile=%q\ndnd_prev=%s\noutput=%s\n' "$pid" "$file" "$dnd_prev" "$output" > "$STATE"
+    echo "recording $output -> $file (DND on, was $dnd_prev)"
+    ;;
+stop)
+    [[ -f "$STATE" ]] || { echo "record: not recording" >&2; exit 1; }
+    # shellcheck disable=SC1090
+    source "$STATE"
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -INT "$pid"
+        for _ in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+        if kill -0 "$pid" 2>/dev/null; then echo "record: wf-recorder still running after 15 s (pid $pid)" >&2; fi
+    fi
+    restore_dnd "$dnd_prev"
+    rm -f "$STATE"
+    dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$file" 2>/dev/null || echo "?")
+    echo "saved $file ($(du -h "$file" 2>/dev/null | cut -f1), ${dur}s); DND restored to $dnd_prev"
+    ;;
+status)
+    if [[ -f "$STATE" ]]; then cat "$STATE"; else echo "not recording"; fi
+    ;;
+*)
+    echo "usage: record start [FILE] [-- wf-recorder args] | stop | status" >&2; exit 2 ;;
+esac

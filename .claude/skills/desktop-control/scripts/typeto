@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Focus a niri window by ID, confirm it really has focus, then type into it.
+#   typeto ID "text to type"
+#   typeto ID --keys -M ctrl -k s -m ctrl     (raw wtype arguments, e.g. key combos)
+# Window IDs: niri msg -j windows
+set -euo pipefail
+
+[[ $# -ge 2 ]] || { echo 'usage: typeto ID "text" | typeto ID --keys <wtype args>' >&2; exit 2; }
+id=$1; shift
+
+niri msg action focus-window --id "$id"
+sleep 0.1
+focused=$(niri msg -j focused-window | python3 -I -c 'import json,sys; w=json.load(sys.stdin); print(w["id"] if w else "")')
+if [[ "$focused" != "$id" ]]; then
+    echo "typeto: window $id did not get focus (focused: ${focused:-none}); nothing typed" >&2
+    exit 1
+fi
+
+if [[ "$1" == --keys ]]; then
+    shift
+    wtype "$@"
+else
+    wtype -- "$*"
+fi
+echo "typed into window $id"

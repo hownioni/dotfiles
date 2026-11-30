@@ -24,7 +24,7 @@ return {
                 cpp = "g++ -std=c++23 -o %:r % && ./%:r",
                 java = "javac % && java %:r",
                 go = "go run %",
-                markdown = "pandoc % --metadata-file %:r.yaml -so "
+                markdown = "pandoc % --metadata-file opciones.yaml -so "
                     .. date
                     .. "_%:r.pdf && zathura --fork  > /dev/null 2>&1 "
                     .. date

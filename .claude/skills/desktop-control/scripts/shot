@@ -1,0 +1,95 @@
+#!/usr/bin/env -S python3 -I
+"""Token-cheap screenshots for desktop automation.
+
+Images are saved at LOGICAL resolution (or smaller), so for any result:
+    logical_x = offset_x + image_x / scale
+    logical_y = offset_y + image_y / scale
+(the script prints offset and scale on its last line).
+
+  shot                          full screen, logical size (1706x1066)
+  shot --scale 0.5              full screen, half of logical size (overview)
+  shot --around X Y [--size S]  S x S logical crop centred on X,Y (default 300)
+  shot --region X Y W H         logical rectangle
+  (no --window: on niri, `dms screenshot window` goes through niri, which
+   ignores --no-clipboard, copies the image and shows its own notification)
+Options: --no-cursor, --scale F (extra downscale, 0 < F <= 1),
+         --output NAME (default: niri's focused output; coordinates are relative to it)
+"""
+import argparse, json, os, subprocess, sys, time
+from pathlib import Path
+from PIL import Image
+
+def output_info(name=None):
+    """Return (name, logical width, logical height, scale) for `name`, or niri's focused output."""
+    if name:
+        outs = json.loads(subprocess.check_output(["niri", "msg", "-j", "outputs"]))
+        if name not in outs:
+            sys.exit(f"shot: unknown output {name!r}; available: {', '.join(outs)}")
+        o = outs[name]
+    else:
+        o = json.loads(subprocess.check_output(["niri", "msg", "-j", "focused-output"]))
+    lg = o["logical"]
+    return o["name"], lg["width"], lg["height"], lg["scale"]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--around", nargs=2, type=float, metavar=("X", "Y"))
+    g.add_argument("--region", nargs=4, type=float, metavar=("X", "Y", "W", "H"))
+    g.add_argument("--window", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--size", type=float, default=300)
+    ap.add_argument("--scale", type=float, default=1.0)
+    ap.add_argument("--no-cursor", action="store_true")
+    ap.add_argument("--output", help="output name (default: focused output)")
+    a = ap.parse_args()
+    if a.window:
+        sys.exit("shot: --window is disabled: on niri it overwrites the clipboard and shows niri's "
+                 "'Screenshot captured' notification. Use --region around the window instead.")
+    if not 0 < a.scale <= 1:
+        ap.error("--scale must be in (0, 1]")
+
+    # Fixed ~/.cache path: the skill's Read permission rule can't expand env vars.
+    outdir = Path.home() / ".cache" / "claude-shots"
+    outdir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for old in outdir.glob("*.png"):  # keep the folder small
+        if time.time() - old.stat().st_mtime > 3600:
+            old.unlink(missing_ok=True)
+
+    stamp = time.strftime("%H%M%S") + f"-{time.time_ns() % 1000000:06d}"
+    raw = f"raw-{stamp}.png"
+    oname, lw, lh, oscale = output_info(a.output)
+    mode = ["output", "-o", oname]
+    cmd = ["dms", "screenshot", *mode, "--no-clipboard", "--no-notify",
+           f"--cursor={'off' if a.no_cursor else 'on'}", "-d", str(outdir), "--filename", raw, "--json"]
+    meta = json.loads(subprocess.check_output(cmd))
+    raw_path = Path(meta["path"])
+
+    img = Image.open(raw_path)
+    # Physical -> logical. Window shots are already cropped; same factor applies.
+    img = img.resize((round(img.width / oscale), round(img.height / oscale)), Image.LANCZOS)
+    ox = oy = 0
+    if a.around or a.region:
+        if a.around:
+            cx, cy = a.around
+            x, y, w, h = cx - a.size / 2, cy - a.size / 2, a.size, a.size
+        else:
+            x, y, w, h = a.region
+        x, y = max(0, round(x)), max(0, round(y))
+        x2, y2 = min(img.width, round(x + w)), min(img.height, round(y + h))
+        img = img.crop((x, y, x2, y2))
+        ox, oy = x, y
+    if a.scale < 1:
+        img = img.resize((max(1, round(img.width * a.scale)), max(1, round(img.height * a.scale))), Image.LANCZOS)
+
+    out = outdir / f"shot-{stamp}.png"
+    img.save(out, optimize=True)
+    raw_path.unlink(missing_ok=True)
+    print(f"{out}\noffset={ox},{oy} scale={a.scale} size={img.width}x{img.height} output={oname}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as e:
+        sys.exit(f"shot: command failed: {e}")

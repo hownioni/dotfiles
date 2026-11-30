@@ -19,9 +19,9 @@ User says: "session handoff", "wrap up session", "hand off", "handoff summary", 
 
 1. **Review the full conversation**, not just the last few turns. Handoffs miss things when they only summarize recent context.
 2. **Pull state from these sources (in order):**
-   - Plan files referenced this session (check `~/.claude/plans/` if a plan was mentioned).
-   - TodoWrite state — any in-progress or pending tasks.
-   - Background processes you started with `run_in_background` — shell IDs are load-bearing for the next agent.
+   - Plan files referenced this session — use the exact path shown when the plan was written or approved; don't guess a directory.
+   - Task list state (TaskList, or TodoWrite in older sessions) — any in-progress or pending tasks.
+   - Background tasks you started with `run_in_background` — record the task ID **and** the command/process it runs, so the next agent can find it with `pgrep -af` even if the task ID is no longer reachable from a fresh session.
    - Files created or modified this session — you know what you touched; don't grep to re-discover.
    - Memory files written or updated (`~/.claude/projects/<project>/memory/`).
    - Unresolved questions — things you asked the user that never got a clear answer, or things the user asked that got deflected.
@@ -81,7 +81,7 @@ To find the most recent handoff later: `ls -t ~/.claude/handoffs/ | head`.
 - Memory files touched: `<paths>` (if any)
 
 ## Running state
-- Background processes: <shell IDs + what they are + how to kill> — or "none"
+- Background processes: <task ID + command + how to stop (TaskStop in this session; `pkill -f '<pattern>'` from a fresh one)> — or "none"
 - Dev servers / ports: <url + port> — or "none"
 - Open worktrees / branches: <paths> — or "none"
 
@@ -104,7 +104,7 @@ To find the most recent handoff later: `ls -t ~/.claude/handoffs/ | head`.
 3. **Absolute paths always.** The next agent may have a different working directory, and the handoff file itself lives outside the project.
 4. **If a plan file drove the session, name it first** in "Key files" so the next agent reads it before anything else.
 5. **No emojis, no hype, no "great job" summaries.** Terse and concrete — paths, commands, shell IDs, decisions. Match the tone of a seasoned engineer handing off at end-of-shift.
-6. **Background process IDs are critical.** If you started any `run_in_background` shells, their IDs must appear in "Running state" with the kill command — the next agent cannot find them otherwise.
+6. **Background processes are critical.** If you started any `run_in_background` tasks, their IDs and commands must appear in "Running state" with how to stop them — the next agent cannot find them otherwise.
 
 ## Anti-patterns — do not do these
 

@@ -262,3 +262,6 @@ include optional=true "dms/input.kdl"
 include optional=true "dms/windowrules.kdl"
 
 include "local/kblayout.kdl"
+
+// Temporary overrides while Claude controls the desktop (claude-desktop on/off). Keep last.
+include optional=true "~/.cache/claude-desktop/niri.kdl"

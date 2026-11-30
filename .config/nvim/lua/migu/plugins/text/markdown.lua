@@ -13,6 +13,8 @@ return {
         name = "tablamd.nvim",
         ft = "markdown",
         cmd = "TablaMd",
-        opts = {},
+        opts = {
+            max_width = 80,
+        },
     },
 }

@@ -1,0 +1,82 @@
+---
+name: desktop-control
+description: Control the user's Linux desktop from the terminal (niri Wayland compositor + Dux Shell `dms`). Use when taking screenshots, recording the screen, listing/focusing/moving windows, simulating mouse clicks or typing (ydotool, wtype), showing toasts/notifications, toggling do-not-disturb, bar/dock, theme, brightness or audio.
+allowed-tools: Bash(claude-desktop *), Bash(${CLAUDE_SKILL_DIR}/scripts/shot *), Bash(${CLAUDE_SKILL_DIR}/scripts/record *), Bash(niri msg -j windows), Bash(niri msg -j focused-window), Bash(niri msg -j focused-output), Bash(niri msg -j outputs), Bash(dms ipc call toast *), Bash(dms ipc call notifications getDoNotDisturb), Read(~/.cache/claude-shots/**)
+---
+
+# Controlling the desktop from the terminal
+
+Verified 2026-11-30 against local `--help` and upstream docs (context7).
+Arch Linux, niri 26.04, Dux Shell (`dux-shell` 2.1.2, Quickshell-based, CLI `dms`), ydotool 1.0.4, wf-recorder 0.6.0, wtype 0.4.
+This laptop: single display eDP-1, 2560x1600 physical, shown as 1706x1066 logical (scale 1.5).
+`shot` and `record` detect niri's focused output (`niri msg -j focused-output`), so they work unchanged on other machines. `shot --output NAME` / `RECORD_OUTPUT=NAME record start` pick another output.
+With several outputs, `point` coordinates are global layout coordinates (from the top-left of the whole layout), not per-output. Add the output's logical x/y from `niri msg -j outputs` to a shot's coordinates (untested: only one display here).
+All coordinates below are LOGICAL pixels.
+
+Scripts live in `${CLAUDE_SKILL_DIR}/scripts/` (called `S/` below). Always invoke them by this full path, because the pre-approved permission rules match it exactly.
+Anything that injects input (`point --click`, `typeto`, raw `ydotool`/`wtype`) is deliberately NOT pre-approved: the user wants to approve each one.
+
+## 1. Start and finish every session with the helper
+1. Before mouse/keyboard work: `claude-desktop on` (optionally `on <minutes>`, default 60).
+   - Sets flat pointer acceleration, turns off focus-follows-mouse, starts ydotool if needed.
+   - Schedules an automatic `off` as a safety net.
+2. When finished (also after errors or if the user interrupts): `claude-desktop off`.
+   - Restores the user's normal niri behavior and stops ydotool only if `on` started it.
+3. `claude-desktop status` reports on/off.
+- How it works: overrides go in `~/.cache/claude-desktop/niri.kdl` (machine-local state, never in dotfiles; optional include at the end of config.kdl, created by the script). focus-follows-mouse can't be unset from an include in niri 26.04, so the script comments out that line in config.kdl and restores it. niri live-reloads; nothing restarts.
+- Script: `~/.local/bin/claude-desktop`. Never leave it on at the end of a turn.
+- Screenshots and recording alone don't need the helper.
+
+## 2. Screenshots: `S/shot` (cheap on tokens)
+Saves to `~/.cache/claude-shots/` (files older than 1 h are pruned). It prints the path, then `offset=X,Y scale=F size=WxH output=NAME`. It never touches the clipboard and shows no notification.
+Map an image pixel back to the screen: `logical = offset + image_px / scale`.
+- `S/shot --scale 0.5`: whole-screen overview (854x534). **Start here.**
+- `S/shot --region X Y W H`: zoom into an area to read text or find a target.
+- `S/shot --around X Y [--size 300]`: small crop, e.g. to check a pointer position.
+- `S/shot`: full logical resolution (1706x1066). Use only when small text across the whole screen matters.
+- No window mode: `S/shot --window` refuses on purpose. To look at one window, find it in a `--scale 0.5` overview and zoom in with `--region`.
+- `--no-cursor` hides the pointer.
+Prefer the smallest image that answers the question: a 300x300 crop costs roughly 120 tokens vs about 2,000 for a full screenshot.
+
+## 3. Mouse: `S/point` (needs the helper on)
+- `S/point X Y`: moves the pointer and prints a 300x300 crop around it (then Read that image). Confirm the tip sits on the target.
+- `S/point X Y --click [left|right|middle] [--double]`: moves and clicks, with no screenshot. Take a `shot` afterwards to see the result.
+- Workflow: find the target in a shot → `point X Y` to verify → `point X Y --click`.
+- niri is a scrolling layout: focusing a window (`focus-window`, `typeto`) or closing one can scroll other windows to new positions. After any focus change, take a fresh shot before using old coordinates.
+- Moves are exactly 1:1 logical px while the helper is on (verified). It refuses to run when the helper is off, because libinput acceleration makes moves nonlinear.
+
+## 4. Keyboard: `S/typeto` (wtype)
+- `S/typeto ID "text"`: focuses niri window ID, confirms it really has focus, then types. It refuses if focus didn't move.
+- `S/typeto ID --keys -M ctrl -k s -m ctrl`: raw wtype arguments for key combos (-M press modifier, -k key name, -m release modifier).
+- Find IDs with `niri msg -j windows` (fields: id, title, app_id, is_focused).
+- Never type into the terminal running Claude: the text would land in the prompt.
+
+## 5. Recording: `S/record`
+- `S/record start [FILE.mp4] [-- extra wf-recorder args]`: saves the current do-not-disturb state, turns DND on, records the focused output at 30 fps. Default file: `~/Videos/claude-recording-<date>.mp4`.
+- `S/record stop`: stops with SIGINT (file finalized), restores DND exactly as before, prints size and duration.
+- `S/record status`.
+- Before recording, check which windows are visible. A fullscreen terminal hides everything else.
+- Always `stop` before ending the turn, even after an error.
+
+## 6. Windows (niri)
+- `niri msg -j windows` / `niri msg -j focused-window` / `niri msg -j outputs`: JSON.
+- `niri msg action <action>`: focus-window --id N, fullscreen-window, close-window, move-window-*, etc. (`niri msg action --help`).
+- `niri msg --print-request action ...` shows the raw JSON; `niri msg raw-request` sends one.
+- Ask before closing or moving the user's own windows (browser, chat apps).
+
+## 7. Dux Shell IPC (`dms ipc call <target> <function>`)
+- `dms ipc --help` lists every target and function. Useful ones:
+  - `toast info "<text>"` (also warn/error): show an on-screen message.
+  - `notifications getDoNotDisturb` / `enableDoNotDisturbIndefinitely` / `disableDoNotDisturb` (`record` already handles this).
+  - `bar hide` / `bar reveal`, `dock hide` / `dock reveal`.
+  - `theme dark` / `theme light`, `night`, `audio`, `brightness`, `mpris`, `inhibit`.
+- `dms notify "<summary>" "[body]"` sends a desktop notification (flags follow notify-send).
+
+## Gotchas
+- `ffmpeg -f x11grab` does NOT work: xwayland-satellite is rootless, so it captures a black frame.
+- `niri msg action screenshot-screen` always copies to the clipboard. Use `S/shot`.
+- Raw `dms screenshot` without `--no-clipboard` overwrites the user's clipboard.
+- Don't use `dms screenshot window` (or niri's screenshot-window). On niri, dms delegates window capture to niri, which ignores `--no-clipboard` and `--no-notify`. The image becomes the current clipboard and a history entry, and niri shows "Screenshot captured". Nothing is lost (Dux Shell keeps a 100-entry history), but the paste target changes and the oldest entry is evicted. Window shots also give no screen coordinates, so `--region` is better anyway. Verified 2026-11-30 with dbus-monitor.
+- Clipboard: `dms clipboard history --json` (id, mimeType, isImage, timestamp, preview). `dms clipboard get <id> --copy` restores any entry, images too; `dms clipboard delete <id>` removes one. Don't print `preview`/contents unless the user asks: it can hold private text.
+- Raw wf-recorder without `-y` hangs on an overwrite prompt when the file already exists.
+- `niri msg action close-window` on a kitty window that is still running a program opens kitty's confirm prompt instead of closing. For test windows Claude opened itself, kill the PID from `niri msg -j windows` instead (never do this to the user's windows).

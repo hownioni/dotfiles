@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Move the pointer to LOGICAL (X, Y) and show a small crop around it, or click there.
+#   point X Y                       move, then print a 300x300 crop (see `shot`)
+#   point X Y --click [left|right|middle] [--double]
+#                                   move and click, no screenshot
+# Needs `claude-desktop on` (flat acceleration makes moves 1:1).
+set -euo pipefail
+DIR="$(dirname "$(readlink -f "$0")")"
+
+[[ $# -ge 2 ]] || { echo "usage: point X Y [--click [left|right|middle] [--double]]" >&2; exit 2; }
+x=$(printf '%.0f' "$1"); y=$(printf '%.0f' "$2"); shift 2
+
+if [[ "$(claude-desktop status)" != on ]]; then
+    echo "point: run 'claude-desktop on' first (moves are not 1:1 otherwise)" >&2
+    exit 1
+fi
+
+click=""; repeat=1
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --click) click=left
+                 if [[ "${2:-}" =~ ^(left|right|middle)$ ]]; then click=$2; shift; fi ;;
+        --double) repeat=2 ;;
+        *) echo "point: unknown option $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+ydotool mousemove --absolute -x 0 -y 0
+ydotool mousemove -x "$x" -y "$y"
+
+if [[ -n "$click" ]]; then
+    case "$click" in left) code=0xC0 ;; right) code=0xC1 ;; middle) code=0xC2 ;; esac
+    ydotool click -r "$repeat" -D 60 "$code" >/dev/null
+    echo "clicked $click x$repeat at $x,$y"
+else
+    sleep 0.3  # let the cursor render before capturing (first move after `on` can miss it)
+    "$DIR/shot" --around "$x" "$y"
+fi
