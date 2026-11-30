@@ -1,4 +1,23 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(hledger bal*)",
+      "Bash(hledger reg*)",
+      "Bash(hledger print*)",
+      "Bash(hledger check*)",
+      "Bash(niri msg -j windows)",
+      "Bash(niri msg -j focused-window)",
+      "Bash(niri msg -j outputs)"
+    ],
+    "deny": [
+      "Read(~/.claude/.credentials.json)",
+      "Read(~/.ssh/id_*)",
+      "Read(~/.ssh/aur)",
+      "Edit(~/.ssh/**)",
+      "Edit(~/.claude/.credentials.json)"
+    ],
+    "defaultMode": "auto"
+  },
   "statusLine": {
     "type": "command",
     "command": "bash ~/.claude/statusline.sh"
@@ -12,8 +31,24 @@
     "claude-md-management@anthropic-plugin-directory": true,
     "security-guidance@anthropic-plugin-directory": false,
     "claude-code-setup@anthropic-plugin-directory": true,
-    "commit-commands@anthropic-plugin-directory": true
+    "commit-commands@anthropic-plugin-directory": false
   },
   "theme": "auto",
-  "editorMode": "vim"
+  "editorMode": "vim",
+  "autoMode": {
+    "soft_deny": [
+      "$defaults",
+      "Editing ~/.local/share/dotfiles/setup.sh or other login scripts sourced by ~/.bash_profile without the user asking.",
+      "hledger add/import or edits to journal files under ~/Documents/cuentas unless the user asked for that change."
+    ],
+    "hard_deny": [
+      "$defaults",
+      "git clean, git reset --hard, git checkout -- . or git stash in the dotfiles repo: its work tree is the entire home directory, so these can delete or revert unrelated personal files."
+    ],
+    "environment": [
+      "$defaults",
+      "Personal Arch Linux desktop (niri + Dux Shell (dms), kitty, bash). Single user, not a shared or production machine.",
+      "The home directory is the work tree of a bare dotfiles repo (~/.dotfiles), used via /usr/bin/git --git-dir=$HOME/.dotfiles/ --work-tree=$HOME. Its remote is the user's own GitHub repo."
+    ]
+  }
 }

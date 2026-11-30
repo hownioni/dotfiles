@@ -11,21 +11,42 @@ autocookie() {
 	while true; do xdotool click --delay 5 --repeat 10000 1; done
 }
 
+# Whitelist paths in ~/.config/.gitignore (an allow-list) and stage them.
+# Nested paths get their parent dirs opened just enough: !/a/ + /a/* + !/a/b
 dotconf-add() {
-	local conf
+	local ignore="$HOME/.config/.gitignore"
+	local conf rel prefix part changed
+	local -a parts
+	_dotconf_line() {
+		grep -Fxq -- "$1" "$ignore" && return 1
+		printf "%s\n" "$1" >>"$ignore"
+	}
 	for conf in "$@"; do
-		local file pattern
-		[[ ! -e "$conf" ]] && printf "File doesn't exist\n" && return 1
-		file=${conf%%+(/)}
-		file=${file##*/}
-		[[ -d "$conf" ]] && file=${file}/
-		pattern='!'"/${file}"
-		if ! grep -Fxq "$pattern" "$HOME"/.config/.gitignore; then
-			printf "%s\n" "$pattern" >>"$HOME"/.config/.gitignore
-			dotfiles add "$HOME"/.config/.gitignore
+		[[ ! -e "$conf" ]] && printf "File doesn't exist: %s\n" "$conf" && return 1
+		rel=$(realpath -s --relative-to="$HOME/.config" "$conf")
+		if [[ "$rel" == ".." || "$rel" == ../* || "$rel" == "." ]]; then
+			printf "Not inside ~/.config: %s\n" "$conf" && return 1
 		fi
+		changed=
+		if dotfiles check-ignore -q -- "$conf"; then
+			IFS=/ read -ra parts <<<"$rel"
+			prefix=
+			for part in "${parts[@]:0:${#parts[@]}-1}"; do
+				prefix+="/$part"
+				# Already-open parent: don't add /dir/*, it would hide its other files
+				if _dotconf_line "!$prefix/"; then
+					_dotconf_line "$prefix/*"
+					changed=1
+				fi
+			done
+			prefix+="/${parts[-1]}"
+			[[ -d "$conf" ]] && prefix+=/
+			_dotconf_line "!$prefix" && changed=1
+		fi
+		[[ -n "$changed" ]] && dotfiles add "$ignore"
 		dotfiles add "$conf"
 	done
+	unset -f _dotconf_line
 }
 
 # dotbranch-mergeall() {
