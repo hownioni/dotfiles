@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Shortcuts for the hledger books. Run `cuentas help` for the list.
+set -euo pipefail
+
+export LEDGER_FILE="${LEDGER_FILE:-$HOME/Documents/cuentas/main.journal}"
+P="${2:-this month}"   # optional period, e.g. "last month", 2026-12, "this week"
+BUDGETED=(expenses:comida:fuera expenses:comida:diario expenses:transport:car:gas)
+
+case "${1:-status}" in
+  status|s)
+    hledger check --strict && echo "Books OK"
+    echo; hledger bal assets:bank assets:cash --flat -N
+    echo; echo "Friends owe you: $(hledger bal assets:receivable -N --depth 1 | awk '{print $1}')"
+    ;;
+  budget|b)
+    hledger bal --budget --flat -p "$P" "${BUDGETED[@]}"
+    ;;
+  fuera|f)
+    hledger reg expenses:comida:fuera -p "$P" -w 90
+    echo; hledger bal --budget --flat -p "$P" expenses:comida:fuera
+    ;;
+  week|w)
+    hledger reg expenses -b "$(date -d '6 days ago' +%F)" -w 100
+    ;;
+  month|m)
+    hledger bal expenses -p "$P" --depth 2 -S
+    ;;
+  owed|o)
+    hledger bal assets:receivable --flat -S
+    ;;
+  savings|a)
+    hledger bal assets:bank:savings assets:cash:savings --flat -N
+    echo; echo "Planned transfers:"
+    hledger reg assets:bank:savings --forecast="$(date +%F)..$(date -d '+3 months' +%F)" -b "$(date +%F)"
+    ;;
+  help|h|*)
+    cat <<'HELP'
+cuentas [command] [period]
+
+  status   s   check the books + bank/cash balances + total owed   (default)
+  budget   b   eating out, school food and gas vs budget
+  fuera    f   eating-out entries + how much of the $700 is used
+  week     w   everything spent in the last 7 days
+  month    m   spending by category
+  owed     o   who owes you what
+  savings  a   savings balances + the next planned transfers
+
+period (budget/fuera/month): "this month" (default), "last month", 2026-12, "this week"
+HELP
+    ;;
+esac
