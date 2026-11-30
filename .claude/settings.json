@@ -24,14 +24,13 @@
   },
   "enabledPlugins": {
     "frontend-design@anthropic-plugin-directory": true,
-    "superpowers@anthropic-plugin-directory": false,
     "context7@anthropic-plugin-directory": true,
     "code-simplifier@anthropic-plugin-directory": true,
     "playwright@anthropic-plugin-directory": true,
     "claude-md-management@anthropic-plugin-directory": true,
-    "security-guidance@anthropic-plugin-directory": false,
     "claude-code-setup@anthropic-plugin-directory": true,
-    "commit-commands@anthropic-plugin-directory": false
+    "commit-commands@anthropic-plugin-directory": false,
+    "superpowers@anthropic-plugin-directory": false
   },
   "theme": "auto",
   "editorMode": "vim",

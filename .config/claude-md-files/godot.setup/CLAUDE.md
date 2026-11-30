@@ -10,7 +10,12 @@ For deeper architectural rationale, reference: `@docs/architecture-principles.md
 
 - Run: `[godot --path . / scene to launch]`
 - Tests: `[command, or "none yet"]`
-- Visual debugging: [how to capture screenshots/frames of the running game, if set up]
+- Visual debugging: when a visual bug is hard to describe, offer to look at it instead of guessing:
+  - run the game from the terminal to read its logs;
+  - `shot` / `record` from the `desktop-control` skill;
+  - Movie Maker frames: `godot --path . --write-movie /tmp/frames/f.png --fixed-fps 60 --quit-after <frames>`, then compare crops;
+  - `--debug-collisions` / `--debug-navigation` to draw shapes and paths.
+  Game input via `wtype`/`ydotool` is untested with Godot (Wayland vs. Xwayland).
 
 ---
 

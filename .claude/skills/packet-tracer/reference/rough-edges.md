@@ -270,3 +270,16 @@ and fast-forwarding PT's clock past STP (`pt_fast_forward`). What is still a tra
   the whole chain from the root, and a graded tree is fixed when the file loads: save and reopen. A score stays stale
   until the network changes (`pt_activity_check(refresh=True)`). Items matching a default value and "must not reach"
   tests start as correct, so a fresh exam opens above 0 %. Connectivity tests come from the answer network's PDUs.
+
+## This machine (Linux, set up 2026-11-30)
+
+- Packet Tracer 9.0.1 from the Arch package `packettracer`. The MCP is registered at user scope as `packet-tracer`
+  (`uvx packet-tracer-mcp --stdio`, v0.12.0). Its extension is in `~/pt/extensions/MCPControlCenter/`, loaded
+  through Extensions → Scripting.
+- The MCP can't open device windows here (Command Prompt, IP Configuration): `show=True` does nothing, and results
+  only appear in tool output.
+- `pt_simulation_mode` and `pt_send_pdu` switch the engine to Simulation but not PT's GUI view, and
+  `pt_simulation_step` jumps between events without animating. For moving envelopes (demo videos): switch the GUI to
+  Simulation (button or Shift+S), then run raw JS `ipc.appWindow().getSimulationPanel().play()`. The panel also has
+  `isPlaying` and `changePlaySpeed` (arguments not verified). The default speed is slow, about 6 s per hop.
+- For visible demos, put PT on screen with the `desktop-control` skill. Don't add canvas notes the user didn't ask for.
