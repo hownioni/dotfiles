@@ -1,51 +1,371 @@
-#!/usr/bin/env bash
-# Shortcuts for the hledger books. Run `cuentas help` for the list.
-set -euo pipefail
+#!/usr/bin/env python3
+"""Shortcuts for the hledger books. Run `cuentas help` for the list."""
 
-export LEDGER_FILE="${LEDGER_FILE:-$HOME/Documents/cuentas/main.journal}"
-P="${2:-this month}"   # optional period, e.g. "last month", 2026-12, "this week"
-BUDGETED=(expenses:comida:fuera expenses:comida:diario expenses:transport:car:gas)
+import calendar
+import csv
+import os
+import subprocess
+import sys
+from collections import defaultdict
+from collections.abc import Callable, Sequence
+from datetime import date, datetime, timedelta
 
-case "${1:-status}" in
-  status|s)
-    hledger check --strict && echo "Books OK"
-    echo; hledger bal assets:bank assets:cash --flat -N
-    echo; echo "Friends owe you: $(hledger bal assets:receivable -N --depth 1 | awk '{print $1}')"
-    ;;
-  budget|b)
-    hledger bal --budget --flat -p "$P" "${BUDGETED[@]}"
-    ;;
-  fuera|f)
-    hledger reg expenses:comida:fuera -p "$P" -w 90
-    echo; hledger bal --budget --flat -p "$P" expenses:comida:fuera
-    ;;
-  week|w)
-    hledger reg expenses -b "$(date -d '6 days ago' +%F)" -w 100
-    ;;
-  month|m)
-    hledger bal expenses -p "$P" --depth 2 -S
-    ;;
-  owed|o)
-    hledger bal assets:receivable --flat -S
-    ;;
-  savings|a)
-    hledger bal assets:bank:savings assets:cash:savings --flat -N
-    echo; echo "Planned transfers:"
-    hledger reg assets:bank:savings --forecast="$(date +%F)..$(date -d '+3 months' +%F)" -b "$(date +%F)"
-    ;;
-  help|h|*)
-    cat <<'HELP'
+LEDGER_FILE = os.environ.get(
+    "LEDGER_FILE", os.path.expanduser("~/Documents/cuentas/main.journal")
+)
+
+# Budgeted accounts, in display order, with their short names.
+BUDGETED: dict[str, str] = {
+    "expenses:comida:fuera": "Eating out",
+    "expenses:comida:diario": "School food",
+    "expenses:transport:car:gas:school": "Gas · school",
+    "expenses:transport:car:gas:extra": "Gas · extra",
+}
+FUERA = "expenses:comida:fuera"
+
+BAR_WIDTH = 12
+LABEL_WIDTH = 16
+
+HELP = """\
 cuentas [command] [period]
 
-  status   s   check the books + bank/cash balances + total owed   (default)
+  status   s   books check, money, and this month's budgets   (default)
   budget   b   eating out, school food and gas vs budget
-  fuera    f   eating-out entries + how much of the $700 is used
-  week     w   everything spent in the last 7 days
+  fuera    f   eating-out entries + how much of the budget is used
+  week     w   everything spent in the last 7 days, by category
   month    m   spending by category
   owed     o   who owes you what
   savings  a   savings balances + the next planned transfers
 
 period (budget/fuera/month): "this month" (default), "last month", 2026-12, "this week"
-HELP
-    ;;
-esac
+"""
+
+# --- output helpers ---------------------------------------------------------
+
+COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+
+
+def paint(text: str, code: str) -> str:
+    return f"\033[{code}m{text}\033[0m" if COLOR else text
+
+
+def bold(text: str) -> str:
+    return paint(text, "1")
+
+
+def dim(text: str) -> str:
+    return paint(text, "2")
+
+
+def red(text: str) -> str:
+    return paint(text, "31")
+
+
+def green(text: str) -> str:
+    return paint(text, "32")
+
+
+def yellow(text: str) -> str:
+    return paint(text, "33")
+
+
+def money(amount: float, cents: bool = False) -> str:
+    sign = "-" if amount < 0 else ""
+    return f"{sign}${abs(amount):,.2f}" if cents else f"{sign}${abs(amount):,.0f}"
+
+
+def bar(fraction: float, colorize: Callable[[str], str] = str) -> str:
+    """A BAR_WIDTH-wide bar filled to `fraction` (clamped to 0..1)."""
+    eighths = round(max(0.0, min(fraction, 1.0)) * BAR_WIDTH * 8)
+    full, rest = divmod(eighths, 8)
+    partial = " ▏▎▍▌▋▊▉"[rest].strip()
+    filled = "█" * full + partial
+    return colorize(filled) + dim("░" * (BAR_WIDTH - len(filled)))
+
+
+def section(title: str) -> None:
+    print(f"\n {bold(title)}")
+
+
+def row(label: str, amount: str, *rest: str, width: int = LABEL_WIDTH) -> None:
+    line = f"   {label:<{width}} {amount:>10}"
+    if rest:
+        line += "   " + "   ".join(rest)
+    print(line)
+
+
+def short(account: str) -> str:
+    if account in BUDGETED:
+        return BUDGETED[account]
+    return account.removeprefix("expenses:").removeprefix("assets:receivable:")
+
+
+# --- hledger ----------------------------------------------------------------
+
+
+def hledger(*args: str) -> list[list[str]]:
+    """Run an hledger report with CSV output and return its rows, header included."""
+    cmd = ["hledger", "-f", LEDGER_FILE, *args, "-O", "csv"]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(result.stderr.strip())
+    return list(csv.reader(result.stdout.splitlines()))
+
+
+def parse_amount(text: str) -> float:
+    """'$1,186.22', '$-150', '-$150' or '0' -> float."""
+    cleaned = text.replace("$", "").replace(",", "").strip()
+    try:
+        return float(cleaned) if cleaned else 0.0
+    except ValueError:
+        sys.exit(f"cuentas: can't read amount {text!r} (more than one commodity?)")
+
+
+def balances(*args: str) -> dict[str, float]:
+    """Flat account -> balance, without the total row."""
+    rows = hledger("bal", "--flat", "-N", *args)[1:]
+    return {account: parse_amount(amount) for account, amount in rows}
+
+
+def total(*args: str) -> float:
+    return sum(balances(*args).values())
+
+
+def budget_report(period: str) -> tuple[str, dict[str, tuple[float, float | None]]]:
+    """Return the period's column name and, per budgeted account, (spent, budget).
+
+    The budget is None when the account has no rule in this period. hledger
+    folds such accounts into their parent's row, so their spending is taken
+    from a plain balance report instead.
+    """
+    accounts = list(BUDGETED)
+    rows = hledger("bal", "--budget", "--flat", "-N", "-p", period, *accounts)
+    column = rows[0][1]
+    budgets = {r[0]: parse_amount(r[2]) for r in rows[1:] if r[0] in BUDGETED}
+    spent = balances("-p", period, *accounts)
+    return column, {
+        a: (spent.get(a, 0.0), budgets[a] if budgets.get(a) else None) for a in accounts
+    }
+
+
+def period_title(column: str) -> str:
+    """'2026-11' -> 'November 2026'; anything else is returned as-is."""
+    try:
+        return datetime.strptime(column, "%Y-%m").strftime("%B %Y")
+    except ValueError:
+        return column
+
+
+def describe(period: str) -> str:
+    """Human name for a period argument: 'this month' -> 'November 2026'."""
+    first = date.today().replace(day=1)
+    if period == "this month":
+        return f"{first:%B %Y}"
+    if period == "last month":
+        return f"{first - timedelta(days=1):%B %Y}"
+    return period_title(period)
+
+
+# --- report pieces ----------------------------------------------------------
+
+
+def budget_line(label: str, spent: float, budget: float | None) -> None:
+    if budget is None:
+        row(label, money(spent), dim("no budget this period"))
+        return
+    fraction = spent / budget
+    if fraction > 1:
+        colorize, note = red, red(f"{money(spent - budget)} over")
+    elif fraction >= 0.8:
+        colorize, note = yellow, f"{money(budget - spent)} left"
+    else:
+        colorize, note = green, f"{money(budget - spent)} left"
+    row(label, money(spent), bar(fraction, colorize), f"{fraction:>4.0%}", note)
+
+
+def budget_section(period: str, accounts: Sequence[str] = tuple(BUDGETED)) -> None:
+    column, report = budget_report(period)
+    title = period_title(column).upper()
+    if period == "this month":
+        today = date.today()
+        days_left = calendar.monthrange(today.year, today.month)[1] - today.day
+        title += dim(f" · {days_left} days left" if days_left else " · last day")
+    section(title)
+    for account in accounts:
+        budget_line(BUDGETED[account], *report[account])
+
+
+def entry_lines(rows: list[list[str]], show_account: bool) -> None:
+    """Print register CSV rows as 'Sat 28  Description  [account]  $amount'."""
+    header = rows[0]
+    i_date, i_desc = header.index("date"), header.index("description")
+    i_acct, i_amt = header.index("account"), header.index("amount")
+    for r in rows[1:]:
+        day = date.fromisoformat(r[i_date]).strftime("%a %d")
+        desc = r[i_desc][:26]
+        account = f"{short(r[i_acct]):<22} " if show_account else ""
+        amount = money(parse_amount(r[i_amt]), cents=True)
+        print(f"   {dim(day)}  {desc:<26} {account}{amount:>10}")
+
+
+def ranked(amounts: dict[str, float], name: Callable[[str], str] = short) -> None:
+    """Accounts sorted by amount, with bars relative to the largest, then a total."""
+    top = max(amounts.values(), default=0.0)
+    whole = sum(amounts.values())
+    width = max([LABEL_WIDTH, *(len(name(a)) for a in amounts)])
+    for account, amount in sorted(amounts.items(), key=lambda kv: -kv[1]):
+        fraction = amount / top if top else 0
+        share = dim(f"{amount / whole:>4.0%}") if whole else ""
+        row(name(account), money(amount), bar(fraction), share, width=width)
+    row("Total", money(whole), width=width)
+
+
+# --- commands ---------------------------------------------------------------
+
+
+def cmd_status(_period: str) -> None:
+    check = subprocess.run(
+        ["hledger", "-f", LEDGER_FILE, "check", "--strict"],
+        capture_output=True,
+        text=True,
+    )
+    books = green("✓ books OK") if check.returncode == 0 else red("✗ books have errors")
+    print(f"{bold('cuentas')} {dim('·')} {date.today():%a %b %d}   {books}")
+    if check.returncode != 0:
+        sys.exit(check.stderr.strip())
+
+    cash = balances("assets:cash", "not:assets:cash:savings")
+    friends = balances("assets:receivable:amigos")
+    family = total("assets:receivable:familia")
+    owed = {a: v for a, v in friends.items() if v}
+
+    section("MONEY")
+    row("Bank", money(total("assets:bank", "not:assets:bank:savings"), True))
+    cash_detail = " · ".join(f"{a.split(':')[-1]} {v:,.0f}" for a, v in cash.items())
+    row("Cash", money(sum(cash.values()), True), dim(cash_detail))
+    row("Savings", money(total("assets:bank:savings", "assets:cash:savings"), True))
+    if owed:
+        top = max(owed, key=lambda a: owed[a])
+        who = f"{len(owed)} people · top: {top.split(':')[-1]} {money(owed[top])}"
+        row("Friends owe you", money(sum(owed.values()), True), dim(who))
+    if family:
+        row("Family owes you", money(family, True))
+
+    budget_section("this month")
+    row("Total spent", money(total("expenses", "-p", "this month")))
+
+
+def cmd_budget(period: str) -> None:
+    budget_section(period)
+
+
+def cmd_fuera(period: str) -> None:
+    rows = hledger("reg", FUERA, "-p", period)
+    budget_section(period, [FUERA])
+    print()
+    if len(rows) > 1:
+        entry_lines(rows, show_account=False)
+    else:
+        print(dim("   nothing yet"))
+
+
+def cmd_week(_period: str) -> None:
+    start = date.today() - timedelta(days=6)
+    rows = hledger("reg", "expenses", "-b", start.isoformat())
+    section(f"LAST 7 DAYS {dim(f'· since {start:%a %b %d}')}")
+    if len(rows) <= 1:
+        print(dim("   nothing spent"))
+        return
+    entry_lines(rows, show_account=True)
+
+    by_category: dict[str, float] = defaultdict(float)
+    i_acct, i_amt = rows[0].index("account"), rows[0].index("amount")
+    for r in rows[1:]:
+        by_category[short(r[i_acct])] += parse_amount(r[i_amt])
+    section("BY CATEGORY")
+    ranked(by_category, name=str)
+
+
+def cmd_month(period: str) -> None:
+    spent = balances("expenses", "-p", period, "--depth", "2")
+    section(f"SPENDING · {describe(period)}")
+    ranked(spent)
+
+
+def cmd_owed(_period: str) -> None:
+    for title, account in (
+        ("FRIENDS", "amigos"),
+        ("FAMILY", "familia"),
+        ("OTHERS", "randoms"),
+    ):
+        owed = {a: v for a, v in balances(f"assets:receivable:{account}").items() if v}
+        if not owed:
+            continue
+        section(f"{title} OWE YOU")
+        ranked(owed, name=lambda a: a.split(":")[-1])
+
+
+def cmd_savings(_period: str) -> None:
+    saved = balances("assets:bank:savings", "assets:cash:savings")
+    current = sum(saved.values())
+    section("SAVINGS")
+    for account, amount in saved.items():
+        label = account.removeprefix("assets:").removesuffix(":savings").capitalize()
+        row(label, money(amount, True))
+    row("Total", money(current, True))
+
+    today = date.today()
+    horizon = today + timedelta(days=92)
+    rows = hledger(
+        "reg",
+        "assets:bank:savings",
+        f"--forecast={today}..{horizon}",
+        "-b",
+        today.isoformat(),
+    )
+    section("PLANNED TRANSFERS")
+    if len(rows) <= 1:
+        print(dim("   none in the next 3 months"))
+        return
+    i_date, i_amt = rows[0].index("date"), rows[0].index("amount")
+    running = current
+    for r in rows[1:]:
+        amount = parse_amount(r[i_amt])
+        running += amount
+        when = date.fromisoformat(r[i_date]).strftime("%a %b %d")
+        row(dim(when), f"+{money(amount)}", dim(f"→ {money(running, True)}"))
+
+
+COMMANDS: dict[str, Callable[[str], None]] = {
+    "status": cmd_status,
+    "s": cmd_status,
+    "budget": cmd_budget,
+    "b": cmd_budget,
+    "fuera": cmd_fuera,
+    "f": cmd_fuera,
+    "week": cmd_week,
+    "w": cmd_week,
+    "month": cmd_month,
+    "m": cmd_month,
+    "owed": cmd_owed,
+    "o": cmd_owed,
+    "savings": cmd_savings,
+    "a": cmd_savings,
+}
+
+
+def main(argv: list[str]) -> None:
+    command = argv[1] if len(argv) > 1 else "status"
+    period = argv[2] if len(argv) > 2 else "this month"
+    if command not in COMMANDS:
+        print(HELP, end="")
+        return
+    COMMANDS[command](period)
+    print()
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv)
+    except (BrokenPipeError, KeyboardInterrupt):
+        sys.exit(1)
