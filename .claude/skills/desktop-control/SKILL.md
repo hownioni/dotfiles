@@ -22,6 +22,10 @@ Anything that injects input (`point --click`, `typeto`, raw `ydotool`/`wtype`) i
    - Schedules an automatic `off` as a safety net.
 2. When finished (also after errors or if the user interrupts): `claude-desktop off`.
    - Restores the user's normal niri behavior and stops ydotool only if `on` started it.
+   - Signals the user that Claude is done: it focuses Claude's terminal window again and sends a `dms notify` ("Claude is done with the desktop"). The auto-off timer does the same, and its notification says the timer fired. A second `off` when the helper is already off does nothing visible.
+   - `on` remembers the terminal: the most recently focused niri window owned by an ancestor process (kitty owns several windows with one PID, so the PID alone isn't enough). Run `on` while the user is still in Claude's terminal.
+   - So don't run `off` in the middle of a multi-step task, because it pulls focus away from the app being driven. Run it once, at the very end.
+   - The user may switch windows (e.g. Alt+Tab to the terminal to type) while Claude works. Take a fresh shot before each click, never reuse old coordinates.
 3. `claude-desktop status` reports on/off.
 - How it works: overrides go in `~/.cache/claude-desktop/niri.kdl` (machine-local state, never in dotfiles; optional include at the end of config.kdl, created by the script). focus-follows-mouse can't be unset from an include in niri 26.04, so the script comments out that line in config.kdl and restores it. niri live-reloads; nothing restarts.
 - Script: `~/.local/bin/claude-desktop`. Never leave it on at the end of a turn.
