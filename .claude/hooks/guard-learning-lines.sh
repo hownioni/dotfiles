@@ -19,7 +19,10 @@ if ! command -v jq >/dev/null 2>&1; then
     exit 0
 fi
 
-tool=$(jq -r '.tool_name // empty' <<<"$input")
+# jq -r with CRs dropped: some Windows jq builds print CRLF.
+jqr() { jq -r "$@" | tr -d '\r'; }
+
+tool=$(jqr '.tool_name // empty' <<<"$input")
 
 claude_pat='learning-mode\.md|learning-override'
 core_pat='^[[:space:]]*deadline:'
@@ -37,7 +40,7 @@ case "$tool" in
         # Heuristic: the file and the guarded word both appear AND the command
         # can write files. Reading or mentioning them (grep, git commit -m) passes.
         # Matched case-insensitively: PowerShell and Windows paths ignore case.
-        cmd=$(jq -r '.tool_input.command // empty' <<<"$input")
+        cmd=$(jqr '.tool_input.command // empty' <<<"$input")
         writes='(sed|perl|ruby)[[:space:]]+(-[a-zA-Z]*[[:space:]]+)*-[a-zA-Z]*i|>>?[[:space:]]*[^[:space:]&|]*(CLAUDE|CORE)\.md|(^|[^[:alnum:]_-])(tee|mv|cp|rm|truncate|dd|ed|ex|awk|gawk|python3?|py|node|install|del|erase|ren|move|copy|ni|ri|sc|ac)([[:space:]]|$)|(set|add|clear)-content|out-file|(new|move|copy|remove|rename)-item|(write|append)all(text|lines|bytes)'
         grep -qiE "$writes" <<<"$cmd" || exit 0
         if grep -qi 'CLAUDE\.md' <<<"$cmd" && grep -qiE 'learning-mode|learning-override' <<<"$cmd"; then
@@ -52,21 +55,23 @@ case "$tool" in
     *) exit 0 ;;
 esac
 
-file=$(jq -r '.tool_input.file_path // empty' <<<"$input")
-case "$(basename -- "$file")" in
-    CLAUDE.md) pat=$claude_pat; what="learning-mode/override" ;;
-    CORE.md)   pat=$core_pat;   what="deadline:" ;;
+file=$(jqr '.tool_input.file_path // empty' <<<"$input")
+# Windows paths: backslashes and any letter case. (bash 3.2-safe, for macOS.)
+name=$(basename -- "${file//\\//}" | tr '[:lower:]' '[:upper:]')
+case "$name" in
+    CLAUDE.MD) pat=$claude_pat; what="learning-mode/override" ;;
+    CORE.MD)   pat=$core_pat;   what="deadline:" ;;
     *) exit 0 ;;
 esac
 
 case "$tool" in
     Edit)
-        before=$(jq -r '.tool_input.old_string // ""' <<<"$input")
-        after=$(jq -r '.tool_input.new_string // ""' <<<"$input")
+        before=$(jqr '.tool_input.old_string // ""' <<<"$input")
+        after=$(jqr '.tool_input.new_string // ""' <<<"$input")
         ;;
     MultiEdit)
-        before=$(jq -r '[.tool_input.edits[]?.old_string] | join("\n")' <<<"$input")
-        after=$(jq -r '[.tool_input.edits[]?.new_string] | join("\n")' <<<"$input")
+        before=$(jqr '[.tool_input.edits[]?.old_string] | join("\n")' <<<"$input")
+        after=$(jqr '[.tool_input.edits[]?.new_string] | join("\n")' <<<"$input")
         ;;
     Write)
         if [[ ! -e "$file" ]]; then
@@ -76,7 +81,7 @@ case "$tool" in
         else
             before=$(cat -- "$file")
         fi
-        after=$(jq -r '.tool_input.content // ""' <<<"$input")
+        after=$(jqr '.tool_input.content // ""' <<<"$input")
         ;;
 esac
 
