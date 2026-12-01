@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Temporarily adjust niri for Claude's desktop automation, then restore it.
+#   claude-desktop on [minutes]   apply overrides (auto-off after N min, default 60)
+#   claude-desktop off            restore normal niri, stop ydotool if we started it,
+#                                 refocus Claude's terminal and send a "done" notification
+#   claude-desktop status
+# Overrides live in ~/.cache/claude-desktop/niri.kdl (machine-local state, not dotfiles),
+# included (optional) at the
+# end of config.kdl. niri live-reloads it, so nothing restarts.
+set -euo pipefail
+
+OVERRIDE="$HOME/.cache/claude-desktop/niri.kdl"  # must match the include in config.kdl
+STATE="${XDG_RUNTIME_DIR:-/tmp}/claude-desktop.state"
+TIMER_UNIT="claude-desktop-autooff"
+SELF="$(readlink -f "$0")"
+CONFIG="$HOME/.config/niri/config.kdl"
+FFM_MARK='// claude-desktop-off: '
+
+# focus-follows-mouse takes arguments, so an include can't unset it (niri 26.04).
+# Comment out its line in config.kdl while on, restore it when off.
+ffm_disable() { sed -i -E "s|^([[:space:]]*)(focus-follows-mouse\b.*)$|\1${FFM_MARK}\2|" "$CONFIG"; }
+ffm_restore() { sed -i -E "s|^([[:space:]]*)${FFM_MARK}|\1|" "$CONFIG"; }
+
+write_off() {
+    mkdir -p "$(dirname "$OVERRIDE")"
+    printf '// Managed by claude-desktop. Empty = normal niri.\n' > "$OVERRIDE"
+}
+
+write_on() {
+    mkdir -p "$(dirname "$OVERRIDE")"
+    cat > "$OVERRIDE" <<'EOF'
+// Managed by claude-desktop: active while Claude drives the desktop.
+// Run `claude-desktop off` to restore.
+input {
+    // 1:1 pointer motion so ydotool relative moves are predictable.
+    mouse {
+        accel-profile "flat"
+        accel-speed 0.0
+    }
+}
+EOF
+}
+
+# The niri window of the terminal running Claude: the most recently focused
+# window owned by one of this script's ancestor processes. (One terminal
+# process can own several windows, e.g. kitty, so a PID match alone is ambiguous.)
+find_return_window() {
+    local pids=() p=$$
+    while [[ "$p" -gt 1 ]]; do
+        pids+=("$p")
+        p=$(ps -o ppid= -p "$p" | tr -d ' ') || break
+    done
+    niri msg -j windows | python3 -I -c '
+import json, sys
+pids = {int(p) for p in sys.argv[1:]}
+ws = [w for w in json.load(sys.stdin) if w.get("pid") in pids]
+ts = lambda w: (w.get("focus_timestamp") or {}).get("secs", 0) * 10**9 + (w.get("focus_timestamp") or {}).get("nanos", 0)
+if ws: print(max(ws, key=ts)["id"])
+' "${pids[@]}" 2>/dev/null || true
+}
+
+# Tell the user Claude has let go of the desktop: focus its terminal again and notify.
+announce_done() {
+    local win="$1" why="$2"
+    if [[ -n "$win" ]] && niri msg -j windows | python3 -I -c 'import json,sys; sys.exit(0 if any(w["id"]==int(sys.argv[1]) for w in json.load(sys.stdin)) else 1)' "$win" 2>/dev/null; then
+        niri msg action focus-window --id "$win" >/dev/null 2>&1 || true
+    fi
+    dms notify -a Claude -t 5000 "Claude is done with the desktop" "$why" >/dev/null 2>&1 || true
+}
+
+case "${1:-status}" in
+on)
+    minutes="${2:-60}"
+    write_on
+    ffm_disable
+    if ! niri validate >/dev/null 2>&1; then
+        write_off
+        ffm_restore
+        echo "niri rejected the override; restored normal config" >&2
+        exit 1
+    fi
+    if [[ ! -f "$STATE" ]]; then
+        if systemctl --user is-active --quiet ydotool; then
+            echo "ydotool_started=0" > "$STATE"
+        else
+            systemctl --user start ydotool
+            echo "ydotool_started=1" > "$STATE"
+        fi
+        echo "return_window=$(find_return_window)" >> "$STATE"
+    fi
+    systemctl --user stop "$TIMER_UNIT.timer" >/dev/null 2>&1 || true
+    systemctl --user reset-failed "$TIMER_UNIT.service" >/dev/null 2>&1 || true
+    systemd-run --user --quiet --unit="$TIMER_UNIT" --timer-property=AccuracySec=1s --on-active="${minutes}min" "$SELF" off --auto
+    echo "on (auto-off in ${minutes} min)"
+    ;;
+off)
+    write_off
+    ffm_restore
+    was_on=0
+    if [[ -f "$STATE" ]]; then
+        was_on=1
+        # shellcheck disable=SC1090
+        source "$STATE"
+        if [[ "${ydotool_started:-0}" == 1 ]]; then
+            systemctl --user stop ydotool || true
+        fi
+        rm -f "$STATE"
+    fi
+    # Stopping the timer doesn't kill a service run already in progress.
+    systemctl --user stop "$TIMER_UNIT.timer" >/dev/null 2>&1 || true
+    # Only announce a real on→off transition, so repeated `off` calls stay quiet.
+    if [[ "$was_on" == 1 ]]; then
+        if [[ "${2:-}" == --auto ]]; then
+            announce_done "${return_window:-}" "The auto-off timer restored normal mouse and focus settings."
+        else
+            announce_done "${return_window:-}" "Mouse and focus settings are back to normal."
+        fi
+    fi
+    echo "off"
+    ;;
+status)
+    if [[ -f "$STATE" ]]; then echo "on"; else echo "off"; fi
+    ;;
+*)
+    echo "usage: claude-desktop on [minutes] | off | status" >&2
+    exit 2
+    ;;
+esac
