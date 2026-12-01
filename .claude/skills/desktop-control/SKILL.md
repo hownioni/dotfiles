@@ -48,6 +48,9 @@ Prefer the smallest image that answers the question: a 300x300 crop costs roughl
 - Workflow: find the target in a shot → `point X Y` to verify → `point X Y --click`.
 - niri is a scrolling layout: focusing a window (`focus-window`, `typeto`) or closing one can scroll other windows to new positions. After any focus change, take a fresh shot before using old coordinates.
 - Moves are exactly 1:1 logical px while the helper is on (verified). It refuses to run when the helper is off, because libinput acceleration makes moves nonlinear.
+- After the jump, `point` nudges the pointer 1 px and back before clicking. Qt5/XCB apps under xwayland-satellite (Packet Tracer) track a bare jump but ignore the click that follows. With the nudge, clicks landed 14/14 in PT, including right after closing a device window with `niri msg action close-window`; without it, 0/6. Raw `ydotool click` after a raw `mousemove` has the same problem, so go through `point`. A Tk test window got every click even without it (other toolkits untested).
+- Click the window you're working in only after focusing it (`niri msg action focus-window --id N`) and taking a fresh shot. Clicking an unfocused window makes niri focus it and scroll it into view, so the window slides away under the pointer and the click misses.
+- Checking where X thinks the pointer is: xwayland-satellite places every X window at root (0,0), so X root coordinates don't match screen coordinates. Use `query_pointer().child` (python-xlib, `DISPLAY=:0`) to see which X window is under the pointer.
 
 ## 4. Keyboard: `S/typeto` (wtype)
 - `S/typeto ID "text"`: focuses niri window ID, confirms it really has focus, then types. It refuses if focus didn't move.
