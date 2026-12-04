@@ -18,6 +18,35 @@
     ],
     "defaultMode": "auto"
   },
+  "skillOverrides": {
+    "anthropic-skills:computer-use": "off",
+    "anthropic-skills:built-in-browser": "off",
+    "anthropic-skills:chrome-browser": "off",
+    "anthropic-skills:google-workspace": "off",
+    "anthropic-skills:morning": "off",
+    "anthropic-skills:import-memory": "off",
+    "claude-in-chrome": "off",
+    "claude-approvals": "off",
+    "claude-api": "off",
+    "anthropic-skills:docx": "user-invocable-only",
+    "anthropic-skills:pptx": "user-invocable-only",
+    "anthropic-skills:xlsx": "user-invocable-only",
+    "anthropic-skills:pdf": "user-invocable-only",
+    "anthropic-skills:docs": "user-invocable-only",
+    "anthropic-skills:skill-creator": "user-invocable-only",
+    "anthropic-skills:deep-research": "user-invocable-only",
+    "ship-local": "user-invocable-only",
+    "steward": "user-invocable-only",
+    "schedule": "user-invocable-only",
+    "loop": "user-invocable-only",
+    "fewer-permission-prompts": "user-invocable-only",
+    "plugin-authoring": "user-invocable-only",
+    "code-review": "user-invocable-only",
+    "security-review": "user-invocable-only",
+    "simplify": "user-invocable-only",
+    "init": "user-invocable-only",
+    "packet-tracer": "off"
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -37,14 +66,14 @@
     "command": "bash ~/.claude/statusline.sh"
   },
   "enabledPlugins": {
-    "frontend-design@anthropic-plugin-directory": true,
-    "context7@anthropic-plugin-directory": true,
-    "code-simplifier@anthropic-plugin-directory": true,
-    "playwright@anthropic-plugin-directory": true,
-    "claude-md-management@anthropic-plugin-directory": true,
-    "claude-code-setup@anthropic-plugin-directory": true,
+    "frontend-design@anthropic-plugin-directory": false,
+    "context7@anthropic-plugin-directory": false,
+    "code-simplifier@anthropic-plugin-directory": false,
+    "playwright@anthropic-plugin-directory": false,
+    "claude-md-management@anthropic-plugin-directory": false,
+    "claude-code-setup@anthropic-plugin-directory": false,
     "commit-commands@anthropic-plugin-directory": false,
-    "superpowers@anthropic-plugin-directory": true
+    "superpowers@claude-plugins-official": false
   },
   "theme": "auto",
   "editorMode": "vim",
