@@ -3,6 +3,11 @@
 - Arch Linux: install with `pacman`, AUR via `paru`.
 - Desktop: niri + Dux Shell (`dms`).
 
+## Assumptions
+
+- Don't fill gaps silently. When you act on an assumption (what I meant, which file or tool, how something works), say it in one line before relying on it.
+- If a request has more than one reasonable reading and the choice changes the result, ask before doing the work. For small or easily undone choices, pick one and name it.
+
 ## Working with tools
 
 - Before changing a tool's config, check the docs for the version actually installed (`--help`, man pages, built-in docs such as `lf -doc`, release notes), or test against the real binary. Don't rely on memory: options get renamed and removed between versions.
