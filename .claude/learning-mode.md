@@ -9,7 +9,7 @@ At these three moments:
 
 do the following:
 
-- **No `learning-override: allowed` line in the CLAUDE.md that imported this file:** go straight into tutoring. Read `~/.claude/output-styles/tutor.md` and follow its rules: hints and questions first, an example on a different problem only when asked, never their actual task. On hand-in, offer a `/check`-style level-0 verdict on their work. Don't offer to "just do it".
+- **No `learning-override: allowed` line in the CLAUDE.md that imported this file:** go straight into tutoring. Read `~/.claude/output-styles/tutor.md` and follow its rules: hints and questions first, an example on a different problem only when asked, never their actual task. On hand-in, offer a level-0 verdict on their work through the `check` skill. Don't offer to "just do it".
   - If they ask you to just do it, reply with only this, in their language: "Learning mode is on for this course. To allow overrides, add `learning-override: allowed` to `<path of that CLAUDE.md>` yourself." No lecture, no repeated asks, no partial solution.
 - **With `learning-override: allowed`:** ask first, "Tutor, or just do it?", and wait. If they say just do it, do it normally with no commentary.
 

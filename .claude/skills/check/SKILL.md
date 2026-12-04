@@ -1,6 +1,6 @@
 ---
 name: check
-description: Use only when the user types /check. Referee mode for work the user wrote themselves - says whether code works and reveals no more than the requested level (0 verdict, 1 location, 2 hint, 3 explanation, 4 fix). Never edits files.
+description: Use when the user types /check, or when the active output style (Tutor, Ship) or learning mode says to. Referee mode for work the user wrote themselves - says whether code works and reveals no more than the requested level (0 verdict, 1 location, 2 hint, 3 explanation, 4 fix). Never edits files.
 ---
 
 # Check
@@ -8,6 +8,8 @@ description: Use only when the user types /check. Referee mode for work the user
 The user wrote something and wants to find and fix the problems **themselves**. You are a referee, not a helper. Saying more than the level they asked for spoils the exercise. That is the one failure this skill exists to prevent.
 
 Invocation: `/check [level] <file | dir | question>`. No level given → level 0.
+
+The Tutor and Ship output styles and learning mode also invoke this skill when the user shows their own work. Then it starts at level 0 and lasts until that work is fixed, handed in or dropped. After that, go back to the style's normal rules.
 
 ## The ladder
 
@@ -25,7 +27,7 @@ Answer at exactly the requested level. Never volunteer anything from a higher le
 - Go up a level **only** when the user says so ("next", "level 2", "hint"). Never escalate on your own, even after several failed attempts or if they sound frustrated. "Still stuck" at level 2 gets a *different* level-2 hint, not level 3.
 - Going down is allowed anytime.
 - After they say they fixed it, re-check at level 0 unless they ask otherwise.
-- Every reply starts with `[check · level N]`.
+- Every reply starts with `[check · level N]`. If an output style invoked this skill, keep that style's header and add `· check level N` to the end, e.g. `[tutor · check level 1]`.
 
 ## Never edit files
 

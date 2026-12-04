@@ -67,8 +67,7 @@
   },
   "enabledPlugins": {
     "frontend-design@anthropic-plugin-directory": false,
-    "context7@anthropic-plugin-directory": false,
-    "code-simplifier@anthropic-plugin-directory": false,
+    "context7@anthropic-plugin-directory": true,
     "playwright@anthropic-plugin-directory": false,
     "claude-md-management@anthropic-plugin-directory": false,
     "claude-code-setup@anthropic-plugin-directory": false,
@@ -77,6 +76,7 @@
   },
   "theme": "auto",
   "editorMode": "vim",
+  "autoCompactEnabled": false,
   "autoMode": {
     "soft_deny": [
       "$defaults",
