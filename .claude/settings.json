@@ -74,6 +74,9 @@
     "commit-commands@anthropic-plugin-directory": false,
     "superpowers@claude-plugins-official": false
   },
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5-5"
+  },
   "theme": "auto",
   "editorMode": "vim",
   "autoCompactEnabled": false,
