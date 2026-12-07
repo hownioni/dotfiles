@@ -1,12 +1,29 @@
 ---
 name: desktop-control
-description: Control the user's Linux desktop from the terminal (niri Wayland compositor + Dux Shell `dms`). Use when taking screenshots, recording the screen, listing/focusing/moving windows, simulating mouse clicks or typing (ydotool, wtype), showing toasts/notifications, toggling do-not-disturb, bar/dock, theme, brightness or audio.
+description: Control the user's Linux desktop from the terminal (niri Wayland compositor + Dux Shell `dms`). Use when taking screenshots, recording the screen, listing/focusing/moving windows, simulating mouse clicks or typing (ydotool, wtype), showing toasts/notifications, toggling do-not-disturb, bar/dock, theme, brightness or audio. Runs as a separate Haiku subagent that cannot see this conversation: pass a self-contained task as the argument (which app or window, what to do, what result to expect).
 allowed-tools: Bash(claude-desktop *), Bash(${CLAUDE_SKILL_DIR}/scripts/shot *), Bash(${CLAUDE_SKILL_DIR}/scripts/record *), Bash(niri msg -j windows), Bash(niri msg -j focused-window), Bash(niri msg -j focused-output), Bash(niri msg -j outputs), Bash(dms ipc call toast *), Bash(dms ipc call notifications getDoNotDisturb), Read(~/.cache/claude-shots/**)
 context: fork
 model: claude-haiku-5-5
+background: false
 ---
 
-**Report back (this skill runs as a forked subagent).** End with a short report: what you did, what the screen shows now in one or two sentences, and the absolute path of the last screenshot under `~/.cache/claude-shots/`. Do not paste images; the caller opens the path only if it needs to look.
+## Your task
+
+You run as a forked subagent and cannot see the caller's conversation. This is everything you were asked to do:
+
+$ARGUMENTS
+
+If the task does not say what result to expect, decide what success looks like before acting and state it in the report.
+
+## Report back
+
+End with a short report the caller can check without opening images. Do not paste images.
+
+1. **One numbered line per screenshot you took:** the step, then its absolute path under `~/.cache/claude-shots/`. List every screenshot, not only the last.
+2. **Expected vs. observed** for each step that had an expected result: "expected X, saw X" or "expected X, saw Y".
+3. **Literal text over interpretation:** copy prompts, error messages and window titles exactly, in backticks, instead of describing them.
+4. **Mark doubt:** if something is unclear in a screenshot, say "not sure" and name the screenshot; do not guess.
+5. **Anything unexpected:** any dialog, alert or error you saw, even if unrelated to the task.
 
 # Controlling the desktop from the terminal
 
