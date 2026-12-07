@@ -2,7 +2,11 @@
 name: desktop-control
 description: Control the user's Linux desktop from the terminal (niri Wayland compositor + Dux Shell `dms`). Use when taking screenshots, recording the screen, listing/focusing/moving windows, simulating mouse clicks or typing (ydotool, wtype), showing toasts/notifications, toggling do-not-disturb, bar/dock, theme, brightness or audio.
 allowed-tools: Bash(claude-desktop *), Bash(${CLAUDE_SKILL_DIR}/scripts/shot *), Bash(${CLAUDE_SKILL_DIR}/scripts/record *), Bash(niri msg -j windows), Bash(niri msg -j focused-window), Bash(niri msg -j focused-output), Bash(niri msg -j outputs), Bash(dms ipc call toast *), Bash(dms ipc call notifications getDoNotDisturb), Read(~/.cache/claude-shots/**)
+context: fork
+model: claude-haiku-5-5
 ---
+
+**Report back (this skill runs as a forked subagent).** End with a short report: what you did, what the screen shows now in one or two sentences, and the absolute path of the last screenshot under `~/.cache/claude-shots/`. Do not paste images; the caller opens the path only if it needs to look.
 
 # Controlling the desktop from the terminal
 
