@@ -53,7 +53,7 @@ def main():
     outdir = Path.home() / ".cache" / "claude-shots"
     outdir.mkdir(mode=0o700, parents=True, exist_ok=True)
     for old in outdir.glob("*.png"):  # keep the folder small
-        if time.time() - old.stat().st_mtime > 3600:
+        if time.time() - old.stat().st_mtime > 24 * 3600:
             old.unlink(missing_ok=True)
 
     stamp = time.strftime("%H%M%S") + f"-{time.time_ns() % 1000000:06d}"

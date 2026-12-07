@@ -53,7 +53,7 @@ Anything that injects input (`point --click`, `typeto`, raw `ydotool`/`wtype`) i
 - Screenshots and recording alone don't need the helper.
 
 ## 2. Screenshots: `S/shot` (cheap on tokens)
-Saves to `~/.cache/claude-shots/` (files older than 1 h are pruned). It prints the path, then `offset=X,Y scale=F size=WxH output=NAME`. It never touches the clipboard and shows no notification.
+Saves to `~/.cache/claude-shots/` (files older than 24 h are pruned). It prints the path, then `offset=X,Y scale=F size=WxH output=NAME`. It never touches the clipboard and shows no notification.
 Map an image pixel back to the screen: `logical = offset + image_px / scale`.
 - `S/shot --scale 0.5`: whole-screen overview (854x534). **Start here.**
 - `S/shot --region X Y W H`: zoom into an area to read text or find a target.
