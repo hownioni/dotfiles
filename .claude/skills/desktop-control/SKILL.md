@@ -62,6 +62,7 @@ Map an image pixel back to the screen: `logical = offset + image_px / scale`.
 - No window mode: `S/shot --window` refuses on purpose. To look at one window, find it in a `--scale 0.5` overview and zoom in with `--region`.
 - `--no-cursor` hides the pointer.
 Prefer the smallest image that answers the question: a 300x300 crop costs roughly 120 tokens vs about 2,000 for a full screenshot.
+Transient UI (toasts, menus, tooltips, bars that show only while hovered) is gone before a separate shot lands. Shoot in the same command as the action that triggers it (`trigger && S/shot ...`), or keep the trigger active (pointer still hovering) while shooting.
 
 ## 3. Mouse: `S/point` (needs the helper on)
 - `S/point X Y`: moves the pointer and prints a 300x300 crop around it (then Read that image). Confirm the tip sits on the target.
