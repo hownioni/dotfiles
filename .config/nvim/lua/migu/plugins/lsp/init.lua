@@ -169,7 +169,9 @@ return {
 
             require("mason-lspconfig").setup({
                 ensure_installed = {},
-                automatic_enable = true,
+                -- rumdl is in Mason for conform/nvim-lint only; its LSP would
+                -- overlap marksman (completion, rename) and duplicate lint diagnostics.
+                automatic_enable = { exclude = { "rumdl" } },
             })
 
             if not vim.tbl_isempty(servers.others) then
