@@ -54,7 +54,11 @@ export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
 export FZF_ALT_C_COMMAND='fd --type d --strip-cwd-prefix'
 export FZF_CTRL_T_OPTS="--preview 'bat --color=always --style=numbers --line-range=:200 {}'"
 export FZF_ALT_C_OPTS="--preview 'eza --tree --level=2 --color=always {}'"
-eval "$(fzf --bash)"
+# Key bindings only (Ctrl-T, Ctrl-R, Alt-C): fzf's **<Tab> completion breaks
+# complete_alias ("cannot unmask alias command").
+if [[ -e /usr/share/fzf/key-bindings.bash ]]; then
+	source /usr/share/fzf/key-bindings.bash
+fi
 
 # ripgrep reads a config file only through this variable
 export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/config"
