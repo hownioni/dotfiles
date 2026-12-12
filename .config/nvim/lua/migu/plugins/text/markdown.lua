@@ -1,3 +1,7 @@
+-- Notes vaults (.marksman.toml + _pandoc/): <localleader>n keymaps, :NotaBuscar,
+-- :NotaRenombrar, :NotaMover. See lua/migu/notas.lua.
+require("migu.notas").setup()
+
 return {
     {
         "OXY2DEV/markview.nvim",

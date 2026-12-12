@@ -205,6 +205,26 @@ return {
                         table.insert(ops[change.kind], { uri = change.uri })
                     end
                 end
+                -- Servers that only watch create/delete (marksman) see a rename as both.
+                local function has(client, op)
+                    return vim.tbl_get(client.server_capabilities, "workspace", "fileOperations", op) ~= nil
+                end
+                if #ops.rename > 0 then
+                    for _, client in ipairs(vim.lsp.get_clients()) do
+                        if not has(client, "didRename") and has(client, "didCreate") and has(client, "didDelete") then
+                            client:notify("workspace/didDeleteFiles", {
+                                files = vim.tbl_map(function(r)
+                                    return { uri = r.oldUri }
+                                end, ops.rename),
+                            })
+                            client:notify("workspace/didCreateFiles", {
+                                files = vim.tbl_map(function(r)
+                                    return { uri = r.newUri }
+                                end, ops.rename),
+                            })
+                        end
+                    end
+                end
                 for kind, files in pairs(ops) do
                     if #files > 0 then
                         local method = "workspace/did" .. kind:gsub("^%l", string.upper) .. "Files"

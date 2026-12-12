@@ -1,7 +1,18 @@
 #!/usr/bin/env python3
-"""Render a markdown note to PDF with pandoc.
+"""Render a markdown note to PDF (or docx) with pandoc, and bring docx edits back.
 
-Usage: pandoc-note [--no-open] NOTE.md
+Usage: pandoc-note [--no-open] [--docx] NOTE.md
+       pandoc-note --desde-docx EDITED.docx NOTE.md
+
+Notes start with "# Title" (pandoc makes it the document title through
+`shift-heading-level-by: -1` in _pandoc/defaults.yaml) and use "##" for sections.
+
+--docx writes `<stem>.docx` instead of the PDF (same style, filters and _out/),
+for people who edit in Word/LibreOffice/Google Docs. Nothing is opened.
+
+--desde-docx converts an edited docx back to markdown, accepting tracked
+changes, and writes `NOTE.desde-docx.md` next to the note with NOTE's own
+front matter and "# Title". Merge it by hand, e.g. `nvim -d NOTE.md NOTE.desde-docx.md`.
 
 Inside a tree with a `_pandoc/` folder (e.g. ~/Documents/Politics):
   - style: `estilo: <name>` in the note's front matter picks
@@ -74,10 +85,51 @@ def already_open(pdf: Path) -> bool:
     return False
 
 
+FM_RE = re.compile(r"\A---\s*\n(.*?)\n(?:---|\.\.\.)\s*\n", re.S)
+
+
+def from_docx(docx: Path, note: Path) -> int:
+    """Edited docx -> NOTE.desde-docx.md (note's front matter + "# Title")."""
+    cmd = [
+        "pandoc", str(docx), "-f", "docx", "-t", "markdown", "-s",
+        "--wrap=none", "--track-changes=accept", "--shift-heading-level-by=1",
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        sys.stderr.write(res.stderr)
+        return res.returncode
+    text = res.stdout
+    title = None
+    m = FM_RE.match(text)
+    if m:
+        t = re.search(r"^title:\s*(.*?)\s*$", m.group(1), re.M)
+        if t:
+            title = t.group(1).strip().strip("\"'")
+        text = text[m.end():]
+    # The docx table of contents comes back as a heading; drop it.
+    text = re.sub(r"^#+ [^\n]*\.TOC-Heading\}\n+", "", text, flags=re.M)
+    orig = note.read_text(encoding="utf-8") if note.is_file() else ""
+    om = FM_RE.match(orig)
+    front = om.group(0).rstrip() + "\n\n" if om else ""
+    if title is None:
+        tm = re.search(r"^# (.+)$", orig, re.M)
+        title = tm.group(1).strip() if tm else note.stem
+    out = note.with_name(note.stem + ".desde-docx.md")
+    out.write_text(f"{front}# {title}\n\n{text.lstrip()}", encoding="utf-8")
+    print(out)
+    return 0
+
+
 def main() -> int:
     argv = sys.argv[1:]
+    if argv and argv[0] == "--desde-docx":
+        if len(argv) != 3:
+            print(__doc__, file=sys.stderr)
+            return 2
+        return from_docx(Path(argv[1]).resolve(), Path(argv[2]).resolve())
     open_pdf = "--no-open" not in argv
-    argv = [a for a in argv if a != "--no-open"]
+    ext = "docx" if "--docx" in argv else "pdf"
+    argv = [a for a in argv if a not in ("--no-open", "--docx")]
     if len(argv) != 1:
         print(__doc__, file=sys.stderr)
         return 2
@@ -104,11 +156,11 @@ def main() -> int:
             if defaults_file.is_file():
                 cmd += ["-d", str(defaults_file)]
         cmd += ["--metadata-file", str(style_file)]
-        pdf = out_dir(d, root) / f"{stem}.pdf"
+        pdf = out_dir(d, root) / f"{stem}.{ext}"
     else:
         if (d / "opciones.yaml").is_file():
             cmd += ["--metadata-file", str(d / "opciones.yaml")]
-        pdf = d / f"{stem}.pdf"
+        pdf = d / f"{stem}.{ext}"
 
     cmd += ["-o", str(pdf)]
     rc = subprocess.run(cmd, cwd=d).returncode
@@ -116,7 +168,7 @@ def main() -> int:
         return rc
     print(pdf)
 
-    if open_pdf and not already_open(pdf):
+    if ext == "pdf" and open_pdf and not already_open(pdf):
         subprocess.Popen(
             ["zathura", "--fork", str(pdf)],
             stdout=subprocess.DEVNULL,
