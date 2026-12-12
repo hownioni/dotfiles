@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Render a markdown note to PDF (or docx) with pandoc, and bring docx edits back.
 
-Usage: pandoc-note [--no-open] [--docx] NOTE.md
+Usage: pandoc-note [--no-open] [--docx] [-o NAME] NOTE.md
+       pandoc-note --desde-docx EDITED.docx [-o NAME] NOTE.md
        pandoc-note -h | --help
-       pandoc-note --desde-docx EDITED.docx NOTE.md
 
 Notes start with "# Title" (pandoc makes it the document title through
 `shift-heading-level-by: -1` in _pandoc/defaults.yaml) and use "##" for sections.
@@ -16,6 +16,11 @@ changes, and writes `NOTE.desde-docx.md` next to the note with NOTE's own
 front matter and "# Title". Reviewer comments are listed in an HTML comment
 at the end. Open it in nvim and save it first (the formatter then matches the
 notes' style), then merge by hand: `nvim -d NOTE.md NOTE.desde-docx.md`.
+
+-o/--output NAME replaces the default file name. A bare name (no "/") goes
+where the default would (the `_out/` below, or next to the note), with the
+extension (.pdf, .docx, or .md for --desde-docx) added if missing. A name
+with a "/" is a path, relative to the current directory.
 
 Inside a tree with a `_pandoc/` folder (e.g. ~/Documents/Politics):
   - style: `estilo: <name>` in the note's front matter picks
@@ -34,6 +39,7 @@ Elsewhere (legacy): uses a sibling `opciones.yaml` if present and writes
 Opens the PDF in zathura unless it's already open (zathura auto-reloads).
 """
 
+import argparse
 import json
 import os
 import re
@@ -159,7 +165,7 @@ def docx_comments(docx: Path) -> list[tuple[str, str, str]]:
     return [(a, " ".join("".join(p).split()), c) for a, p, c in comments.values()]
 
 
-def from_docx(docx: Path, note: Path) -> int:
+def from_docx(docx: Path, note: Path, output: str | None = None) -> int:
     """Edited docx -> NOTE.desde-docx.md (note's front matter + "# Title")."""
     cmd = [
         "pandoc", str(docx), "-f", "docx", "-t", MD_OUT, "-s",
@@ -196,7 +202,7 @@ def from_docx(docx: Path, note: Path) -> int:
         ).replace("--", "- -")  # "--" can't appear inside an HTML comment
         body = body.rstrip() + f"\n\n<!-- Comentarios del docx (bórralos al fusionar):\n{lines}\n-->\n"
         print(f"pandoc-note: {len(comments)} comentario(s), al final del archivo", file=sys.stderr)
-    out = note.with_name(note.stem + ".desde-docx.md")
+    out = output_path(output, note.parent, note.stem + ".desde-docx", "md")
     out.write_text(body, encoding="utf-8")
     print(out)
     return 0
@@ -212,33 +218,61 @@ def all_files(paths: list[Path]) -> bool:
     return ok
 
 
-def main() -> int:
-    argv = sys.argv[1:]
-    if "-h" in argv or "--help" in argv:
-        print(__doc__)
-        return 0
-    if argv and argv[0] == "--desde-docx":
-        if len(argv) != 3:
-            print(__doc__, file=sys.stderr)
-            return 2
-        paths = [Path(a).resolve() for a in argv[1:]]
-        if not all_files(paths):
-            return 1
-        return from_docx(*paths)
-    open_pdf = "--no-open" not in argv
-    ext = "docx" if "--docx" in argv else "pdf"
-    argv = [a for a in argv if a not in ("--no-open", "--docx")]
-    unknown = [a for a in argv if a.startswith("-")]
-    if unknown:
-        print(f"pandoc-note: unknown option {unknown[0]} (see --help)", file=sys.stderr)
-        return 2
-    if len(argv) != 1:
-        print(__doc__, file=sys.stderr)
-        return 2
+def output_path(name: str | None, default_dir: Path, stem: str, ext: str) -> Path:
+    """-o NAME (bare name -> default_dir, else a path) or default_dir/stem.ext."""
+    if not name:
+        return default_dir / f"{stem}.{ext}"
+    p = Path(name)
+    other = {".pdf", ".docx", ".md"} - {f".{ext}"}
+    if p.suffix.lower() in other:
+        sys.exit(f"pandoc-note: -o {name}: this writes a .{ext} file")
+    if p.suffix.lower() != f".{ext}":
+        p = p.with_name(f"{p.name}.{ext}")
+    if "/" not in name:
+        return default_dir / p
+    p = p.resolve()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
 
-    src = Path(argv[0]).resolve()
+
+def parse_args() -> argparse.Namespace:
+    summary, usage, details = __doc__.strip().split("\n\n", 2)
+    ap = argparse.ArgumentParser(
+        prog="pandoc-note",
+        usage=usage.removeprefix("Usage: "),
+        description=summary,
+        epilog=details,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument("note", metavar="NOTE.md", type=Path)
+    ap.add_argument("--docx", action="store_true", help="write a docx instead of the PDF")
+    ap.add_argument("--no-open", dest="open", action="store_false", help="don't open the PDF in zathura")
+    ap.add_argument("-o", "--output", metavar="NAME", help="output file name or path")
+    ap.add_argument(
+        "--desde-docx", metavar="EDITED.docx", type=Path,
+        help="convert an edited docx back to markdown next to NOTE.md",
+    )
+    args = ap.parse_args()
+    if args.desde_docx and (args.docx or not args.open):
+        ap.error("--desde-docx can't be combined with --docx or --no-open")
+    if args.output is not None and not Path(args.output).name:
+        ap.error(f"-o: not a file name: {args.output!r}")
+    return args
+
+
+def main() -> int:
+    args = parse_args()
+    src = args.note.resolve()
+
+    if args.desde_docx:
+        docx = args.desde_docx.resolve()
+        if not all_files([docx, src]):
+            return 1
+        return from_docx(docx, src, args.output)
+
     if not all_files([src]):
         return 1
+    ext = "docx" if args.docx else "pdf"
     d, stem = src.parent, src.stem
     cmd = ["pandoc", str(src)]
 
@@ -260,21 +294,22 @@ def main() -> int:
             if defaults_file.is_file():
                 cmd += ["-d", str(defaults_file)]
         cmd += ["--metadata-file", str(style_file)]
-        pdf = out_dir(d, root) / f"{stem}.{ext}"
+        target_dir = out_dir(d, root)
     else:
         if (d / "opciones.yaml").is_file():
             cmd += ["--metadata-file", str(d / "opciones.yaml")]
-        pdf = d / f"{stem}.{ext}"
+        target_dir = d
+    out = output_path(args.output, target_dir, stem, ext)
 
-    cmd += ["-o", str(pdf)]
+    cmd += ["-o", str(out)]
     rc = subprocess.run(cmd, cwd=d).returncode
     if rc != 0:
         return rc
-    print(pdf)
+    print(out)
 
-    if ext == "pdf" and open_pdf and not already_open(pdf):
+    if ext == "pdf" and args.open and not already_open(out):
         subprocess.Popen(
-            ["zathura", "--fork", str(pdf)],
+            ["zathura", "--fork", str(out)],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
