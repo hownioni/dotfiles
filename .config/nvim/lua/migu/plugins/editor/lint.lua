@@ -22,6 +22,9 @@ return {
             markdown = { "rumdl" },
         }
 
+        -- rumdl (0.4.x) prints --output json on stdout; nvim-lint reads stderr.
+        lint.linters.rumdl.stream = "stdout"
+
         lint.linters.shellcheck.args = {
             "-x",
             "--format",

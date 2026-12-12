@@ -2,6 +2,7 @@
 """Render a markdown note to PDF (or docx) with pandoc, and bring docx edits back.
 
 Usage: pandoc-note [--no-open] [--docx] NOTE.md
+       pandoc-note -h | --help
        pandoc-note --desde-docx EDITED.docx NOTE.md
 
 Notes start with "# Title" (pandoc makes it the document title through
@@ -201,21 +202,43 @@ def from_docx(docx: Path, note: Path) -> int:
     return 0
 
 
+def all_files(paths: list[Path]) -> bool:
+    """Report each path that isn't an existing file; True if all are."""
+    ok = True
+    for p in paths:
+        if not p.is_file():
+            print(f"pandoc-note: no such file: {p}", file=sys.stderr)
+            ok = False
+    return ok
+
+
 def main() -> int:
     argv = sys.argv[1:]
+    if "-h" in argv or "--help" in argv:
+        print(__doc__)
+        return 0
     if argv and argv[0] == "--desde-docx":
         if len(argv) != 3:
             print(__doc__, file=sys.stderr)
             return 2
-        return from_docx(Path(argv[1]).resolve(), Path(argv[2]).resolve())
+        paths = [Path(a).resolve() for a in argv[1:]]
+        if not all_files(paths):
+            return 1
+        return from_docx(*paths)
     open_pdf = "--no-open" not in argv
     ext = "docx" if "--docx" in argv else "pdf"
     argv = [a for a in argv if a not in ("--no-open", "--docx")]
+    unknown = [a for a in argv if a.startswith("-")]
+    if unknown:
+        print(f"pandoc-note: unknown option {unknown[0]} (see --help)", file=sys.stderr)
+        return 2
     if len(argv) != 1:
         print(__doc__, file=sys.stderr)
         return 2
 
     src = Path(argv[0]).resolve()
+    if not all_files([src]):
+        return 1
     d, stem = src.parent, src.stem
     cmd = ["pandoc", str(src)]
 
