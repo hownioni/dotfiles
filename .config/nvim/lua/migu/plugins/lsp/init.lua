@@ -189,6 +189,43 @@ return {
                 end,
                 desc = "LSP: Disable hover capability from Ruff",
             })
+
+            -- Neovim applies the create/delete/rename parts of a workspace edit
+            -- (e.g. marksman's "Create `x.md`" code action) without sending the
+            -- workspace/did*Files notifications, so servers that don't watch the
+            -- disk (marksman) keep a stale file list until restarted.
+            local apply_workspace_edit = vim.lsp.util.apply_workspace_edit
+            vim.lsp.util.apply_workspace_edit = function(workspace_edit, position_encoding)
+                local ret = apply_workspace_edit(workspace_edit, position_encoding)
+                local ops = { create = {}, delete = {}, rename = {} }
+                for _, change in ipairs(workspace_edit.documentChanges or {}) do
+                    if change.kind == "rename" then
+                        table.insert(ops.rename, { oldUri = change.oldUri, newUri = change.newUri })
+                    elseif change.kind == "create" or change.kind == "delete" then
+                        table.insert(ops[change.kind], { uri = change.uri })
+                    end
+                end
+                for kind, files in pairs(ops) do
+                    if #files > 0 then
+                        local method = "workspace/did" .. kind:gsub("^%l", string.upper) .. "Files"
+                        for _, client in ipairs(vim.lsp.get_clients()) do
+                            local file_ops = vim.tbl_get(client.server_capabilities, "workspace", "fileOperations")
+                            if file_ops and file_ops["did" .. kind:gsub("^%l", string.upper)] then
+                                client:notify(method, { files = files })
+                            end
+                        end
+                    end
+                end
+                return ret
+            end
+
+            -- Code lens (e.g. marksman's reference counts on headings); run one with grx.
+            vim.lsp.codelens.enable(true)
+            -- marksman's "N references" lens names a command its VSCode extension
+            -- handles client-side; grx runs it on the lens's line, so list references there.
+            vim.lsp.commands["marksman.findReferences"] = function()
+                require("telescope.builtin").lsp_references()
+            end
         end,
     },
     require("migu.plugins.lsp.blink-cmp"),
