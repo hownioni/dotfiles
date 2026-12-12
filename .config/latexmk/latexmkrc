@@ -1,0 +1,4 @@
+# Auxiliary files (aux, log, fls, fdb_latexmk, ...) go to .build/ next to the
+# main .tex; the PDF and synctex stay beside it. texlab is told the same in
+# nvim (lsp/init.lua), since it only reads a project-local latexmkrc.
+$aux_dir = '.build';

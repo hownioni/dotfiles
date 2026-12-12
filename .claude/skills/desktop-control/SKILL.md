@@ -35,7 +35,7 @@ With several outputs, `point` coordinates are global layout coordinates (from th
 All coordinates below are LOGICAL pixels.
 
 Scripts live in `${CLAUDE_SKILL_DIR}/scripts/` (called `S/` below). Always invoke them by this full path, because the pre-approved permission rules match it exactly.
-Anything that injects input (`point --click`, `typeto`, raw `ydotool`/`wtype`) is deliberately NOT pre-approved: the user wants to approve each one.
+Anything that injects input (`point --click`, `typeto`, `xtype`, raw `ydotool`/`wtype`) is deliberately NOT pre-approved: the user wants to approve each one.
 
 ## 1. Start and finish every session with the helper
 1. Before mouse/keyboard work: `claude-desktop on` (optionally `on <minutes>`, default 60).
@@ -74,9 +74,15 @@ Transient UI (toasts, menus, tooltips, bars that show only while hovered) is gon
 - Click the window you're working in only after focusing it (`niri msg action focus-window --id N`) and taking a fresh shot. Clicking an unfocused window makes niri focus it and scroll it into view, so the window slides away under the pointer and the click misses.
 - Checking where X thinks the pointer is: xwayland-satellite places every X window at root (0,0), so X root coordinates don't match screen coordinates. Use `query_pointer().child` (python-xlib, `DISPLAY=:0`) to see which X window is under the pointer.
 
-## 4. Keyboard: `S/typeto` (wtype)
+## 4. Keyboard: `S/typeto` (wtype, or XTEST with `--x11`)
 - `S/typeto ID "text"`: focuses niri window ID, confirms it really has focus, then types. It refuses if focus didn't move.
 - `S/typeto ID --keys -M ctrl -k s -m ctrl`: raw wtype arguments for key combos (-M press modifier, -k key name, -m release modifier).
+- **X11 apps under xwayland-satellite (Packet Tracer): use `--x11`, never plain wtype.** Qt5/XCB there reads keycodes with a US keymap whatever the layout, and wtype's improvised keycodes arrive as other keys: its first character lands as keycode 9 = Escape, which closes PT's Web Browser app (a second one closes the device window). Seen 2026-12-01, solved 2026-12-06.
+  - `S/typeto ID --x11 "http://host/a_b?x=1"`: types via XTEST (`S/xtype`) with the keycodes a US keyboard would send, 50 ms per key. Printable ASCII only; it refuses anything else (e.g. `ñ`) before sending a key.
+  - `S/typeto ID --x11-keys ctrl+a Return`: combos and named keys (Return, Tab, BackSpace, Escape, Delete, Home, End, arrows, modifiers ctrl/shift/alt/super).
+  - XTEST goes to the X window that has focus. Click the text field with `point --click` first (the first click after opening a window or tab often misses: check with a shot), then call typeto with the device window's ID.
+  - Verified in PT 2026-12-06: a URL with `: / . _ ? =` came out exact, and Ctrl+A and Return closed nothing. XTEST with the server's own (latam) keymap is wrong for PT: `:`→`>`, `/`→`&`.
+  - `S/xtype` sends to whatever has focus and doesn't check which window that is. Don't run it alone; go through typeto.
 - Find IDs with `niri msg -j windows` (fields: id, title, app_id, is_focused).
 - Never type into the terminal running Claude: the text would land in the prompt.
 
