@@ -17,6 +17,9 @@ return {
             bash = { "shellcheck" },
             sh = { "shellcheck" },
             make = { "checkmake" },
+            -- Diagnostics only (rumdl LSP is off: marksman owns links); uses
+            -- the same .rumdl.toml / ~/.config/rumdl/rumdl.toml as conform.
+            markdown = { "rumdl" },
         }
 
         lint.linters.shellcheck.args = {
