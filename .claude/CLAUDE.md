@@ -2,6 +2,7 @@
 
 - Arch Linux: install with `pacman`, AUR via `paru`.
 - Desktop: niri + Dux Shell (`dms`).
+- Run root commands with `sudo -A`: `SUDO_ASKPASS` is set, so it shows me a password dialog. Plain `sudo` ignores it and fails without a terminal.
 
 ## Assumptions
 
