@@ -18,8 +18,7 @@ LEDGER_FILE = os.environ.get(
 BUDGETED: dict[str, str] = {
     "expenses:comida:fuera": "Eating out",
     "expenses:comida:diario": "School food",
-    "expenses:transport:car:gas:school": "Gas · school",
-    "expenses:transport:car:gas:extra": "Gas · extra",
+    "expenses:transport:car:gas": "Gas",
 }
 FUERA = "expenses:comida:fuera"
 
@@ -142,7 +141,13 @@ def budget_report(period: str) -> tuple[str, dict[str, tuple[float, float | None
     rows = hledger("bal", "--budget", "--flat", "-N", "-p", period, *accounts)
     column = rows[0][1]
     budgets = {r[0]: parse_amount(r[2]) for r in rows[1:] if r[0] in BUDGETED}
-    spent = balances("-p", period, *accounts)
+    # --flat balances exclude subaccounts: add them back (e.g. gas:propina
+    # counts toward the gas budget).
+    flat = balances("-p", period, *accounts)
+    spent = {
+        a: sum(v for k, v in flat.items() if k == a or k.startswith(a + ":"))
+        for a in accounts
+    }
     return column, {
         a: (spent.get(a, 0.0), budgets[a] if budgets.get(a) else None) for a in accounts
     }
