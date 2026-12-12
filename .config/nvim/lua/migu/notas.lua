@@ -115,25 +115,7 @@ function M.find(root)
         :find()
 end
 
---- Notes that link to the current one: LSP references on its "# Title".
-function M.backlinks()
-    local lines = vim.api.nvim_buf_get_lines(0, 0, math.min(60, vim.api.nvim_buf_line_count(0)), false)
-    local in_fm = lines[1] == "---"
-    for i, line in ipairs(lines) do
-        if in_fm and i > 1 and (line == "---" or line == "...") then
-            in_fm = false
-        elseif not in_fm and line:match("^# ") then
-            local view = vim.fn.winsaveview()
-            vim.api.nvim_win_set_cursor(0, { i, 2 })
-            require("telescope.builtin").lsp_references({ include_declaration = false })
-            vim.fn.winrestview(view)
-            return
-        end
-    end
-    vim.notify('notas: this note has no "# Title" line', vim.log.levels.WARN)
-end
-
---- Apply a WorkspaceEdit, then write (without autocmds, so prettier doesn't
+--- Apply a WorkspaceEdit, then write (without autocmds, so the formatter doesn't
 --- reformat notes the user didn't touch) and unload buffers it had to open.
 ---@param edit lsp.WorkspaceEdit
 ---@param uris string[] documents with TextEdits
@@ -271,7 +253,6 @@ function M.attach(buf)
         vim.keymap.set("n", lhs, rhs, { buffer = buf, desc = desc })
     end
     map("<localleader>nf", M.find, "find note")
-    map("<localleader>nb", M.backlinks, "backlinks")
     map("<localleader>nr", function()
         local stem = vim.fn.expand("%:t:r")
         vim.ui.input({ prompt = "Rename note: ", default = stem }, function(input)
