@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Render a markdown note to PDF with pandoc.
+
+Usage: pandoc-note [--no-open] NOTE.md
+
+Inside a tree with a `_pandoc/` folder (e.g. ~/Documents/Politics):
+  - style: `estilo: <name>` in the note's front matter picks
+    `_pandoc/<name>.yaml` (default: relatoria), passed as --metadata-file
+    so the note's own front matter still overrides it.
+  - options: `_pandoc/defaults.yaml` (all styles) and then
+    `_pandoc/<name>.defaults.yaml` (this style), each if it exists, are passed
+    with -d (pdf-engine, template, filters, resource-path…; `${.}` = _pandoc/).
+    Filters from both are applied; for other keys the style file wins.
+    Output is always the PDF below; don't set output-file/to there.
+  - output: `<stem>.pdf` in the nearest `_out/` above the note; if there is
+    none, `_out/` is created in the area folder (the child of the root).
+Elsewhere (legacy): uses a sibling `opciones.yaml` if present and writes
+`<stem>.pdf` next to the note.
+
+Opens the PDF in zathura unless it's already open (zathura auto-reloads).
+"""
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+DEFAULT_STYLE = "relatoria"
+
+
+def read_style(src: Path) -> str:
+    text = src.read_text(encoding="utf-8")
+    m = re.match(r"---\s*\n(.*?)\n(?:---|\.\.\.)\s*\n", text, re.S)
+    if m:
+        s = re.search(r"^estilo:\s*[\"']?([\w-]+)[\"']?\s*$", m.group(1), re.M)
+        if s:
+            return s.group(1)
+    return DEFAULT_STYLE
+
+
+def find_root(d: Path) -> Path | None:
+    for p in (d, *d.parents):
+        if (p / "_pandoc").is_dir():
+            return p
+    return None
+
+
+def out_dir(d: Path, root: Path) -> Path:
+    p = d
+    while True:
+        if (p / "_out").is_dir():
+            return p / "_out"
+        if p == root:
+            break
+        p = p.parent
+    rel = d.relative_to(root).parts
+    area = root / rel[0] if rel else root
+    (area / "_out").mkdir(exist_ok=True)
+    return area / "_out"
+
+
+def already_open(pdf: Path) -> bool:
+    target = str(pdf).encode()
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            args = (proc / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if args and os.path.basename(args[0]) == b"zathura" and target in args:
+            return True
+    return False
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    open_pdf = "--no-open" not in argv
+    argv = [a for a in argv if a != "--no-open"]
+    if len(argv) != 1:
+        print(__doc__, file=sys.stderr)
+        return 2
+
+    src = Path(argv[0]).resolve()
+    d, stem = src.parent, src.stem
+    cmd = ["pandoc", str(src)]
+
+    root = find_root(d)
+    if root:
+        style = read_style(src)
+        style_file = root / "_pandoc" / f"{style}.yaml"
+        if not style_file.is_file():
+            avail = ", ".join(
+                sorted(
+                    f.stem
+                    for f in (root / "_pandoc").glob("*.yaml")
+                    if not f.name.endswith(".defaults.yaml") and f.name != "defaults.yaml"
+                )
+            )
+            print(f"pandoc-note: no style '{style}' in {root / '_pandoc'} (available: {avail})", file=sys.stderr)
+            return 1
+        for defaults_file in (root / "_pandoc" / "defaults.yaml", root / "_pandoc" / f"{style}.defaults.yaml"):
+            if defaults_file.is_file():
+                cmd += ["-d", str(defaults_file)]
+        cmd += ["--metadata-file", str(style_file)]
+        pdf = out_dir(d, root) / f"{stem}.pdf"
+    else:
+        if (d / "opciones.yaml").is_file():
+            cmd += ["--metadata-file", str(d / "opciones.yaml")]
+        pdf = d / f"{stem}.pdf"
+
+    cmd += ["-o", str(pdf)]
+    rc = subprocess.run(cmd, cwd=d).returncode
+    if rc != 0:
+        return rc
+    print(pdf)
+
+    if open_pdf and not already_open(pdf):
+        subprocess.Popen(
+            ["zathura", "--fork", str(pdf)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -125,6 +125,16 @@ return {
                     asm_lsp = {},
                     taplo = {},
                     texlab = {
+                        -- Match $aux_dir in ~/.config/latexmk/latexmkrc; texlab
+                        -- only infers it from a project-local latexmkrc.
+                        settings = {
+                            texlab = {
+                                build = {
+                                    auxDirectory = ".build",
+                                    logDirectory = ".build",
+                                },
+                            },
+                        },
                         on_attach = function(_, bufnr)
                             require("migu.plugins.lsp.keymaps").texlab(bufnr)
                         end,

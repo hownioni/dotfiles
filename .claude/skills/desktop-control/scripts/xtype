@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Type into the focused X11 (xwayland) window through XTEST, using US keycodes.
+
+Qt5/XCB apps under xwayland-satellite (Packet Tracer) read keycodes with a US
+keymap whatever the user's layout is, and wtype's improvised keycodes reach
+them as other keys (its first character arrives as keycode 9 = Escape). So
+this sends the keycode a US keyboard would use for each character.
+
+  xtype "text"                  type text (printable ASCII, space, \\n, \\t)
+  xtype --keys ctrl+a Return    press keys or combos, one argument each
+  xtype --delay 0.05 ...        pause per key in seconds (default 0.05)
+Usually called through `typeto ID --x11 ...`, which checks focus first.
+"""
+import os, sys, time
+
+if not os.environ.get('DISPLAY'):
+    sys.exit('xtype: DISPLAY is not set; nothing typed')
+from Xlib import display, X
+from Xlib.ext import xtest
+
+# US pc105: X keycode = evdev code + 8.
+ROWS = [(10, "1234567890-=", "!@#$%^&*()_+"), (24, "qwertyuiop[]", "QWERTYUIOP{}"),
+        (38, "asdfghjkl;'`", 'ASDFGHJKL:"~'), (51, "\\zxcvbnm,./", "|ZXCVBNM<>?")]
+CHARS = {' ': (65, False), '\n': (36, False), '\t': (23, False)}
+for start, lo, hi in ROWS:
+    for i, (a, b) in enumerate(zip(lo, hi)):
+        CHARS[a] = (start + i, False)
+        CHARS[b] = (start + i, True)
+NAMED = {'return': 36, 'enter': 36, 'tab': 23, 'backspace': 22, 'escape': 9, 'esc': 9,
+         'delete': 119, 'home': 110, 'end': 115, 'left': 113, 'right': 114, 'up': 111,
+         'down': 116, 'space': 65, 'pageup': 112, 'pagedown': 117}
+MODS = {'ctrl': 37, 'shift': 50, 'alt': 64, 'super': 133}
+SHIFT = MODS['shift']
+
+args = sys.argv[1:]
+delay = 0.05
+if args[:1] == ['--delay']:
+    delay = float(args[1]); args = args[2:]
+if not args:
+    sys.exit(__doc__)
+
+def key_code(name):
+    if name.lower() in NAMED: return NAMED[name.lower()]
+    if len(name) == 1 and name in CHARS and not CHARS[name][1]: return CHARS[name][0]
+    sys.exit(f'xtype: unknown key {name!r}; nothing typed')
+
+# Build the whole plan first, so a bad character types nothing at all.
+plan = []  # list of (modifier keycodes, keycode)
+if args[0] == '--keys':
+    for combo in args[1:]:
+        *mods, key = combo.split('+')
+        for m in mods:
+            if m.lower() not in MODS: sys.exit(f'xtype: unknown modifier {m!r}; nothing typed')
+        plan.append(([MODS[m.lower()] for m in mods], key_code(key)))
+else:
+    text = ' '.join(args)
+    for c in text:
+        if c not in CHARS: sys.exit(f'xtype: no US key for {c!r}; nothing typed')
+        kc, shift = CHARS[c]
+        plan.append(([SHIFT] if shift else [], kc))
+
+d = display.Display()
+if not d.has_extension('XTEST'):
+    sys.exit('xtype: X server has no XTEST; nothing typed')
+for mods, kc in plan:
+    for m in mods: xtest.fake_input(d, X.KeyPress, m)
+    xtest.fake_input(d, X.KeyPress, kc)
+    xtest.fake_input(d, X.KeyRelease, kc)
+    for m in reversed(mods): xtest.fake_input(d, X.KeyRelease, m)
+    d.sync()
+    time.sleep(delay)
+print(f'xtype: sent {len(plan)} keys')

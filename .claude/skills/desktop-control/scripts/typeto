@@ -2,10 +2,12 @@
 # Focus a niri window by ID, confirm it really has focus, then type into it.
 #   typeto ID "text to type"
 #   typeto ID --keys -M ctrl -k s -m ctrl     (raw wtype arguments, e.g. key combos)
+#   typeto ID --x11 "text"                    (X11/xwayland apps such as Packet Tracer: XTEST, US keycodes)
+#   typeto ID --x11-keys ctrl+a Return        (key combos the same way)
 # Window IDs: niri msg -j windows
 set -euo pipefail
 
-[[ $# -ge 2 ]] || { echo 'usage: typeto ID "text" | typeto ID --keys <wtype args>' >&2; exit 2; }
+[[ $# -ge 2 ]] || { echo 'usage: typeto ID "text" | typeto ID --keys <wtype args> | typeto ID --x11 "text" | typeto ID --x11-keys <combos>' >&2; exit 2; }
 id=$1; shift
 
 niri msg action focus-window --id "$id"
@@ -16,7 +18,14 @@ if [[ "$focused" != "$id" ]]; then
     exit 1
 fi
 
-if [[ "$1" == --keys ]]; then
+here=$(dirname "$(readlink -f "$0")")
+if [[ "$1" == --x11 ]]; then
+    shift
+    python3 -I "$here/xtype" "$*"
+elif [[ "$1" == --x11-keys ]]; then
+    shift
+    python3 -I "$here/xtype" --keys "$@"
+elif [[ "$1" == --keys ]]; then
     shift
     wtype "$@"
 else

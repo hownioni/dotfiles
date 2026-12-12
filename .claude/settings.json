@@ -1,4 +1,7 @@
 {
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5-5"
+  },
   "permissions": {
     "allow": [
       "Bash(hledger bal*)",
@@ -66,20 +69,18 @@
     "command": "bash ~/.claude/statusline.sh"
   },
   "enabledPlugins": {
-    "frontend-design@anthropic-plugin-directory": false,
+    "frontend-design@anthropic-plugin-directory": true,
     "context7@anthropic-plugin-directory": true,
-    "playwright@anthropic-plugin-directory": false,
+    "playwright@anthropic-plugin-directory": true,
     "claude-md-management@anthropic-plugin-directory": false,
     "claude-code-setup@anthropic-plugin-directory": false,
-    "commit-commands@anthropic-plugin-directory": false,
-    "superpowers@claude-plugins-official": false
-  },
-  "env": {
-    "CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5-5"
+    "commit-commands@anthropic-plugin-directory": true,
+    "superpowers@synced": false
   },
   "theme": "auto",
   "editorMode": "vim",
-  "autoCompactEnabled": false,
+  "autoCompactEnabled": true,
+  "agentPushNotifEnabled": true,
   "autoMode": {
     "soft_deny": [
       "$defaults",
