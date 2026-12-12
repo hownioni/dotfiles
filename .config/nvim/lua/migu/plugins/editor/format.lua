@@ -38,7 +38,7 @@ return {
 
             asm = { "asmfmt" },
 
-            markdown = { "prettier" },
+            markdown = { "rumdl" },
             tex = { "latexindent" },
 
             javascript = { "prettier" },

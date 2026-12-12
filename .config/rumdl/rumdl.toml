@@ -1,0 +1,26 @@
+# rumdl: formatter for all markdown (conform runs `rumdl fmt` on save).
+# Used wherever a project has no .rumdl.toml of its own; a project config
+# replaces this one unless it has `extends = "~/.config/rumdl/rumdl.toml"`.
+
+[global]
+# No .rumdl_cache/ dirs left in projects.
+cache = false
+# No line-length rule: prose is written one paragraph per line.
+line-length = 0
+# Report, never auto-fix: these change heading text or levels.
+unfixable = ["MD001", "MD026"]
+
+# Same style as prettier wrote before: - lists, _em_, **strong**.
+[MD004]
+style = "dash"
+
+[MD049]
+style = "underscore"
+
+[MD050]
+style = "asterisk"
+
+# Opt-in: align pipe-table columns.
+[MD060]
+enabled = true
+style = "aligned"

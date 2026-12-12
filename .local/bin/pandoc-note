@@ -12,7 +12,9 @@ for people who edit in Word/LibreOffice/Google Docs. Nothing is opened.
 
 --desde-docx converts an edited docx back to markdown, accepting tracked
 changes, and writes `NOTE.desde-docx.md` next to the note with NOTE's own
-front matter and "# Title". Merge it by hand, e.g. `nvim -d NOTE.md NOTE.desde-docx.md`.
+front matter and "# Title". Reviewer comments are listed in an HTML comment
+at the end. Open it in nvim and save it first (the formatter then matches the
+notes' style), then merge by hand: `nvim -d NOTE.md NOTE.desde-docx.md`.
 
 Inside a tree with a `_pandoc/` folder (e.g. ~/Documents/Politics):
   - style: `estilo: <name>` in the note's front matter picks
@@ -31,6 +33,7 @@ Elsewhere (legacy): uses a sibling `opciones.yaml` if present and writes
 Opens the PDF in zathura unless it's already open (zathura auto-reloads).
 """
 
+import json
 import os
 import re
 import subprocess
@@ -88,10 +91,77 @@ def already_open(pdf: Path) -> bool:
 FM_RE = re.compile(r"\A---\s*\n(.*?)\n(?:---|\.\.\.)\s*\n", re.S)
 
 
+# Pipe tables and bare "$", as the notes are written.
+MD_OUT = "markdown-simple_tables-multiline_tables-grid_tables-tex_math_dollars"
+
+
+def docx_comments(docx: Path) -> list[tuple[str, str, str]]:
+    """(author, anchored text, comment) for each comment in the docx."""
+    res = subprocess.run(
+        ["pandoc", str(docx), "-f", "docx", "-t", "json", "--track-changes=all"],
+        capture_output=True, text=True,
+    )
+    if res.returncode != 0:
+        return []
+    comments: dict[str, list] = {}  # id -> [author, anchor parts, text]
+    open_ids: list[str] = []
+
+    def text_of(x) -> str:
+        out: list[str] = []
+
+        def w(y):
+            if isinstance(y, dict):
+                t = y.get("t")
+                if t == "Str":
+                    out.append(y["c"])
+                elif t in ("Space", "SoftBreak", "LineBreak"):
+                    out.append(" ")
+                else:
+                    w(y.get("c"))
+            elif isinstance(y, list):
+                for v in y:
+                    w(v)
+
+        w(x)
+        return "".join(out)
+
+    def walk(x):
+        if isinstance(x, dict):
+            t = x.get("t")
+            if t == "Span":
+                (_, classes, kvs), inner = x["c"]
+                kv = dict(kvs)
+                cid = kv.get("comment-id")
+                if "comment-start" in classes and cid:
+                    comments[cid] = [kv.get("author", "?"), [], text_of(inner)]
+                    open_ids.append(cid)
+                    return
+                if "comment-end" in classes and cid in open_ids:
+                    open_ids.remove(cid)
+                    return
+            if t in ("Str", "Space", "SoftBreak", "LineBreak"):
+                s = x["c"] if t == "Str" else " "
+                for cid in open_ids:
+                    comments[cid][1].append(s)
+                return
+            if t in ("Para", "Plain", "Header"):
+                walk(x.get("c"))
+                for cid in open_ids:  # a range across paragraphs
+                    comments[cid][1].append(" ")
+                return
+            walk(x.get("c"))
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    walk(json.loads(res.stdout).get("blocks", []))
+    return [(a, " ".join("".join(p).split()), c) for a, p, c in comments.values()]
+
+
 def from_docx(docx: Path, note: Path) -> int:
     """Edited docx -> NOTE.desde-docx.md (note's front matter + "# Title")."""
     cmd = [
-        "pandoc", str(docx), "-f", "docx", "-t", "markdown", "-s",
+        "pandoc", str(docx), "-f", "docx", "-t", MD_OUT, "-s",
         "--wrap=none", "--track-changes=accept", "--shift-heading-level-by=1",
     ]
     res = subprocess.run(cmd, capture_output=True, text=True)
@@ -99,6 +169,8 @@ def from_docx(docx: Path, note: Path) -> int:
         sys.stderr.write(res.stderr)
         return res.returncode
     text = res.stdout
+    # A deleted paragraph (tracked) leaves an empty list item behind.
+    text = re.sub(r"^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]+\[[ xX]\])?[ \t]*\n", "", text, flags=re.M)
     title = None
     m = FM_RE.match(text)
     if m:
@@ -114,8 +186,17 @@ def from_docx(docx: Path, note: Path) -> int:
     if title is None:
         tm = re.search(r"^# (.+)$", orig, re.M)
         title = tm.group(1).strip() if tm else note.stem
+    body = f"{front}# {title}\n\n{text.lstrip()}"
+    comments = docx_comments(docx)
+    if comments:
+        lines = "\n".join(
+            f"- {a}, sobre «{anchor}»: {c}" if anchor else f"- {a}: {c}"
+            for a, anchor, c in comments
+        ).replace("--", "- -")  # "--" can't appear inside an HTML comment
+        body = body.rstrip() + f"\n\n<!-- Comentarios del docx (bórralos al fusionar):\n{lines}\n-->\n"
+        print(f"pandoc-note: {len(comments)} comentario(s), al final del archivo", file=sys.stderr)
     out = note.with_name(note.stem + ".desde-docx.md")
-    out.write_text(f"{front}# {title}\n\n{text.lstrip()}", encoding="utf-8")
+    out.write_text(body, encoding="utf-8")
     print(out)
     return 0
 
