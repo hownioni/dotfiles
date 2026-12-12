@@ -19,7 +19,7 @@ return {
         },
     },
     {
-        dir = "~/repos/GitHub/nvim/tablamd.nvim",
+        dir = "~/repos/nvim/tablamd.nvim",
         name = "tablamd.nvim",
         ft = "markdown",
         cmd = "TablaMd",
