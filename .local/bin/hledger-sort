@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""hledger sort - sort journal entries by date, safely.
+
+usage: hledger sort [--check] [--no-backup] FILE.journal...
+
+  Transactions (and P price lines) are sorted by date; same-date entries keep
+  their original order, so balance assertions keep working.
+  Top-level comment lines move together with the entry right below them.
+  Position-independent directives (~ periodic, = auto, account, commodity,
+  payee, tag, decimal-mark) are moved to the top of the file.
+  Position-dependent directives (alias, apply, end, Y/year, include, D, ...)
+  stay put and act as fences: entries are sorted within each section.
+
+  The file is only replaced if `hledger print` output is unchanged and
+  `hledger check` still passes. The previous version is kept as FILE.bak.
+
+  --check      only report which files are unsorted (exit 1 if any)
+  --no-backup  don't write FILE.bak
+"""
+import os, re, subprocess, sys, tempfile
+
+DATE = re.compile(r'^(?:P\s+)?(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})')
+PARTIAL = re.compile(r'^\d{1,2}[-/.]\d{1,2}\b')
+COMMENT = re.compile(r'^[;#*%|]')
+HOIST = re.compile(r'^(~|=|account\b|commodity\b|payee\b|tag\b|decimal-mark\b)')
+
+def parse(text):
+    """Split into blocks: a block is a top-level line plus its indented lines."""
+    blocks, cur, in_cblock = [], None, False
+    for ln in text.split('\n'):
+        if in_cblock:
+            cur.append(ln)
+            if ln.rstrip() == 'end comment': in_cblock = False
+            continue
+        if ln.strip() == '':
+            if cur is not None: cur.append(ln)
+            continue
+        if ln[0].isspace() and cur is not None:
+            cur.append(ln); continue
+        cur = [ln]; blocks.append(cur)
+        if ln.rstrip() == 'comment': in_cblock = True
+    for b in blocks:
+        while b and b[-1].strip() == '': b.pop()
+    return blocks
+
+def kind(block):
+    first = block[0]
+    if first.rstrip() == 'comment': return 'comment'   # multi-line comment block
+    if DATE.match(first): return 'dated'
+    if PARTIAL.match(first): return 'partial'
+    if COMMENT.match(first): return 'comment'
+    if HOIST.match(first): return 'hoist'
+    return 'fence'
+
+def sort_text(text, path):
+    blocks = parse(text)
+    head, sections, pending, blocks_seen = [], [[]], [], False   # pending = comments waiting for an entry
+    for b in blocks:
+        k = kind(b)
+        if k == 'partial':
+            raise SystemExit(f"{path}: date without a year isn't supported: {b[0]!r}")
+        if k == 'comment':
+            if not blocks_seen: head.append(b)   # file header comments stay on top
+            else: pending.append(b)
+            continue
+        blocks_seen = True
+        if k == 'dated':
+            m = DATE.match(b[0])
+            key = (int(m[1]), int(m[2]), int(m[3]))
+            sections[-1].append((key, len(sections[-1]), pending + [b])); pending = []
+        elif k == 'hoist':
+            head.extend(pending + [b]); pending = []
+        else:  # fence
+            sections.append(('fence', pending + [b])); sections.append([]); pending = []
+    out = list(head)
+    for s in sections:
+        if isinstance(s, tuple): out.extend(s[1])
+        else:
+            for _, _, group in sorted(s, key=lambda t: (t[0], t[1])): out.extend(group)
+    out.extend(pending)  # trailing comments stay at the end
+    return '\n\n'.join('\n'.join(b) for b in out) + '\n'
+
+def hledger(*args):
+    return subprocess.run(['hledger', *args], capture_output=True, text=True)
+
+def main(argv):
+    opts = {a for a in argv if a.startswith('-')}
+    files = [a for a in argv if not a.startswith('-')]
+    if not files or opts - {'--check', '--no-backup'} or '-h' in opts:
+        print(__doc__); return 2
+    status = 0
+    for path in files:
+        old = open(path, encoding='utf-8').read()
+        new = sort_text(old, path)
+        if new == old:
+            print(f"{path}: already sorted"); continue
+        if '--check' in opts:
+            print(f"{path}: needs sorting"); status = 1; continue
+        d = os.path.dirname(os.path.abspath(path))
+        fd, tmp = tempfile.mkstemp(dir=d, prefix='.sorting-', suffix='.journal')
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write(new)
+            p_old, p_new = hledger('-f', path, 'print'), hledger('-f', tmp, 'print')
+            if p_old.returncode or p_new.returncode or p_old.stdout != p_new.stdout:
+                print(f"{path}: NOT changed - sorted version would differ in meaning")
+                print((p_new.stderr or p_old.stderr).strip()); status = 1; continue
+            if hledger('-f', path, 'check').returncode == 0:
+                c = hledger('-f', tmp, 'check')
+                if c.returncode:
+                    print(f"{path}: NOT changed - hledger check would fail:\n{c.stderr.strip()}")
+                    status = 1; continue
+            if '--no-backup' not in opts:
+                with open(path + '.bak', 'w', encoding='utf-8') as f: f.write(old)
+            os.replace(tmp, path); tmp = None
+            print(f"{path}: sorted" + ('' if '--no-backup' in opts else f" (previous version in {path}.bak)"))
+        finally:
+            if tmp and os.path.exists(tmp): os.remove(tmp)
+    return status
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

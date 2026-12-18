@@ -9,6 +9,20 @@
 - Don't fill gaps silently. When you act on an assumption (what I meant, which file or tool, how something works), say it in one line before relying on it.
 - If a request has more than one reasonable reading and the choice changes the result, ask before doing the work. For small or easily undone choices, pick one and name it.
 
+## Scope: only what I asked for
+
+- When I ask how or why, answer and don't edit. When you offer options, apply only the ones I pick.
+- No unrequested additions (notes, caveats, sections, labels, features, files, checks) and no "you might also want...". If you couldn't answer "why add that?", leave it out or offer it in one line.
+- Code comments: none by default. One short line only when someone would otherwise undo the code. No narration, banners or dates.
+- Documents: only what the reader needs, each fact once, only what actually happened. No default behavior, options that don't apply, or things the reader already knows.
+- Don't write prose or make decisions I've said are mine.
+- Prefer built-in options to custom machinery.
+
+## Replies
+
+- Answer or report the change, then stop: no recap or closing offer.
+- Don't repeat back what I told you. If you know something that changes my plan, say it up front.
+
 ## Working with tools
 
 - Before changing a tool's config, check the docs for the version actually installed (`--help`, man pages, built-in docs such as `lf -doc`, release notes), or test against the real binary. Don't rely on memory: options get renamed and removed between versions.
@@ -16,10 +30,4 @@
 
 ## Dotfiles
 
-- Dotfiles live in a bare git repo at `~/.dotfiles` with `$HOME` as the work tree. Plain `git` in `~` reports "not a git repository" — never `git init` there. Use `/usr/bin/git --git-dir="$HOME/.dotfiles/" --work-tree="$HOME"` (the user's shell alias is `dotfiles`).
-- Tracking uses two allow-lists; untracked files are hidden from status. Whitelist new paths rather than forcing them with `-f`:
-  - `~/.gitignore` covers top-level `$HOME` entries (e.g. `!/.claude/`).
-  - `~/.config/.gitignore` covers `~/.config/` entries: append `!/<name>/` (dirs) or `!/<name>` (files), then stage both that `.gitignore` and the config. The user's `dotconf-add <path>...` shell function does exactly this.
-- Always pass absolute paths to `dotfiles` commands (the shell's working directory is often not `$HOME`). Check whether a file is tracked with `ls-files`, not by reading empty `status` output.
-- The dotfiles are shared by several machines. Don't hardcode machine-specific values (monitor outputs, keyboard layout, font sizes, `/run/user/1000`, usernames, absolute home paths). Follow the per-host pattern the config already uses, such as an untracked local include or a file keyed on `$HOSTNAME`.
-- Commit messages in this repo: a short summary line, a blank line, then one `[scope] change` line per change (e.g. `[nvim] ...`, `[niri] ...`). A single-change commit can be just the `[scope] change` line. Other repos have their own style; follow their history.
+- `~` is the work tree of a bare git repo (`~/.dotfiles`): never `git init` there. Before tracking, committing or editing config files in it, load the `dotfiles` skill.

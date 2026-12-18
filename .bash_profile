@@ -19,6 +19,7 @@ if [[ -f "$HOME/.local/share/dotfiles/setup.sh" ]]; then
 fi
 
 export PATH="$PATH:$HOME/.local/bin"
+export PATH="$PATH:$HOME/.config/emacs/bin"
 export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
 export EDITOR='nvim'
 export VISUAL='nvim'

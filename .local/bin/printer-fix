@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# printer-fix — get a stuck network printer (CUPS) printing again.
+#
+# What it does:
+#   1. Shows the queue, the printer state and any stalled connections to the printer.
+#   2. Cancels every job in the queue.
+#   3. Asks you to power-cycle the printer, then waits until it is back on the network.
+#   4. Restarts CUPS if the queue still says it's printing (e.g. the phantom "job 0").
+#   5. Optionally reprints a file.
+#
+# Usage: printer-fix [-p PRINTER] [-y] [--no-power-cycle] [-r FILE [--pages RANGE]]
+#   -p PRINTER         printer to fix (default: the system default printer)
+#   -y                 don't ask before cancelling jobs
+#   --no-power-cycle   skip the "turn the printer off and on" step
+#   -r FILE            print FILE once everything is fixed
+#   --pages RANGE      only print these pages of FILE (e.g. 1 or 1-3)
+
+set -u
+
+PRINTER=""
+ASSUME_YES=0
+POWER_CYCLE=1
+REPRINT=""
+PAGES=""
+
+usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p) PRINTER="${2:?-p needs a printer name}"; shift 2 ;;
+    -y) ASSUME_YES=1; shift ;;
+    --no-power-cycle) POWER_CYCLE=0; shift ;;
+    -r) REPRINT="${2:?-r needs a file}"; shift 2 ;;
+    --pages) PAGES="${2:?--pages needs a range}"; shift 2 ;;
+    -h|--help) usage 0 ;;
+    *) echo "Unknown option: $1" >&2; usage 1 ;;
+  esac
+done
+
+bold() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+info() { printf '   %s\n' "$*"; }
+ask()  { [ "$ASSUME_YES" = 1 ] && return 0; read -r -p "   $1 [Y/n] " a; [[ -z "$a" || "$a" =~ ^[Yy] ]]; }
+
+if [ -n "$REPRINT" ] && [ ! -f "$REPRINT" ]; then
+  echo "File not found: $REPRINT" >&2; exit 1
+fi
+
+if ! systemctl is-active --quiet cups; then
+  bold "CUPS is not running — starting it"
+  sudo systemctl start cups || { echo "Could not start CUPS." >&2; exit 1; }
+  sleep 2
+fi
+
+if [ -z "$PRINTER" ]; then
+  PRINTER=$(lpstat -d 2>/dev/null | sed -n 's/^system default destination: //p')
+  [ -n "$PRINTER" ] || { echo "No default printer set; use -p PRINTER." >&2; exit 1; }
+fi
+lpstat -p "$PRINTER" >/dev/null 2>&1 || { echo "Unknown printer: $PRINTER" >&2; exit 1; }
+
+# Work out the printer's network hostname from its dnssd:// URI via Avahi.
+printer_host() {
+  local uri name
+  uri=$(lpstat -v "$PRINTER" 2>/dev/null | sed -n 's/^device for [^:]*: //p')
+  case "$uri" in
+    dnssd://*)
+      name=${uri#dnssd://}; name=${name%%._*}
+      name=$(printf '%b' "${name//%/\\x}")        # URL-decode
+      avahi-browse -rtp -a 2>/dev/null | awk -F';' -v n="${name// /\\\\032}" \
+        '$1=="=" && $4==n {print $7; exit}'
+      ;;
+    socket://*|ipp://*|ipps://*|http://*|https://*|lpd://*)
+      uri=${uri#*://}; uri=${uri%%/*}; uri=${uri%%:*}; echo "$uri" ;;
+  esac
+}
+
+queue_jobs()   { lpstat -o "$PRINTER" 2>/dev/null; }
+printer_line() { lpstat -p "$PRINTER" 2>/dev/null | head -1; }
+# Connections to the printer's raw print port with unsent data piling up.
+stuck_conns()  { ss -tn 2>/dev/null | awk '$5 ~ /:9100$/ && $3 > 0'; }
+
+bold "Current state of $PRINTER"
+info "$(printer_line)"
+JOBS=$(queue_jobs)
+if [ -n "$JOBS" ]; then info "Jobs in queue:"; echo "$JOBS" | sed 's/^/     /'; else info "Queue is empty."; fi
+if [ -n "$(stuck_conns)" ]; then
+  info "Stalled connection(s) to the printer (data not being accepted):"
+  stuck_conns | sed 's/^/     /'
+fi
+
+if [ -n "$JOBS" ]; then
+  bold "Cancelling jobs"
+  if ask "Cancel all $(echo "$JOBS" | wc -l) job(s) on $PRINTER?"; then
+    cancel -a "$PRINTER" && info "Done."
+  else
+    info "Left the queue alone."
+  fi
+fi
+
+HOST=$(printer_host)
+if [ "$POWER_CYCLE" = 1 ]; then
+  bold "Power-cycle the printer"
+  info "Press the printer's power button. If a half-printed page comes out, that's"
+  info "the stuck job being flushed. Turn it back on and wait for the power light"
+  info "to stop blinking."
+  read -r -p "   Press Enter once the printer is back on... " _
+fi
+
+if [ -n "$HOST" ]; then
+  bold "Waiting for $HOST to answer on the network"
+  for i in $(seq 1 30); do
+    if ping -c 1 -W 2 "$HOST" >/dev/null 2>&1; then info "Printer is reachable."; break; fi
+    [ "$i" = 30 ] && info "Still no answer after ~90s — check the printer's Wi-Fi light."
+    sleep 1
+  done
+else
+  info "(Couldn't work out the printer's hostname; skipping the network check.)"
+fi
+
+sleep 1
+if printer_line | grep -q 'now printing' && [ -z "$(queue_jobs)" ] || [ -n "$(stuck_conns)" ]; then
+  bold "CUPS still thinks it's printing — restarting CUPS (needs sudo)"
+  sudo systemctl restart cups && sleep 2
+fi
+
+bold "Result"
+info "$(printer_line)"
+if printer_line | grep -q 'is idle'; then
+  info "Printer is ready."
+else
+  info "Printer is not idle yet. Last log lines:"
+  sudo tail -n 15 /var/log/cups/error_log 2>/dev/null | sed 's/^/     /'
+fi
+
+if [ -n "$REPRINT" ]; then
+  bold "Printing $REPRINT${PAGES:+ (pages $PAGES)}"
+  lp -d "$PRINTER" ${PAGES:+-o page-ranges="$PAGES"} "$REPRINT"
+  info "Watch it with: lpstat -o; lpstat -p $PRINTER"
+fi

@@ -1,0 +1,8 @@
+# Read by fd and rg (terminal fzf, Telescope find_files / live_grep), git repo or not.
+# Same syntax as .gitignore; applies to ~ and everything below it.
+__pycache__/
+node_modules/
+.godot/
+*.pyc
+*.import
+Downloads/Godot/godot-docs-html-stable/
