@@ -110,11 +110,7 @@ return {
             cmdline = {
                 sources = function()
                     local type = vim.fn.getcmdtype()
-                    -- Disable blink.cmp in input() prompts to prevent plugin collisions
-                    if type == "@" then
-                        return {}
-                    end
-                    if type == ":" then
+                    if type == ":" or type == "@" then
                         return { "cmdline" }
                     end
                     if type == "/" or type == "?" then
@@ -158,5 +154,18 @@ return {
             appearance = { nerd_font_variant = "mono" },
         },
         opts_extend = { "sources.default" },
+        config = function(_, opts)
+            require("blink.cmp").setup(opts)
+
+            -- blink 1.10.2 bug: % or # in an input() prompt crashes filename-modifier completion.
+            local cmdline_utils = require("blink.cmp.sources.cmdline.utils")
+            local contains_filename_modifiers = cmdline_utils.contains_filename_modifiers
+            cmdline_utils.contains_filename_modifiers = function(...)
+                if vim.fn.getcmdtype() == "@" then
+                    return false
+                end
+                return contains_filename_modifiers(...)
+            end
+        end,
     },
 }

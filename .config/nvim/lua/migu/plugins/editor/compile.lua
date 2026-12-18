@@ -27,6 +27,7 @@ return {
             },
             ansi_color = { kind = "render", baleia_options = {} },
             bang_expansion = true,
+            input_word_completion = true,
             focus_compilation_buffer = true,
         }
 

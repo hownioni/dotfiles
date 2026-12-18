@@ -71,11 +71,12 @@
   "enabledPlugins": {
     "frontend-design@anthropic-plugin-directory": true,
     "context7@anthropic-plugin-directory": true,
-    "playwright@anthropic-plugin-directory": true,
-    "claude-md-management@anthropic-plugin-directory": false,
+    "playwright@anthropic-plugin-directory": false,
+    "claude-md-management@anthropic-plugin-directory": true,
     "claude-code-setup@anthropic-plugin-directory": false,
     "commit-commands@anthropic-plugin-directory": true,
-    "superpowers@synced": false
+    "mattpocock-skills@claude-plugins-official": true,
+    "superpowers@anthropic-plugin-directory": true
   },
   "theme": "auto",
   "editorMode": "vim",
@@ -119,7 +120,7 @@
       "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment",
       "### User-specific",
       "**Primary use of Claude Code**: personal use on a personal Arch Linux machine, not software development for an employer: school coursework (networking labs in Packet Tracer, databases, web programming), hobby game development in Godot, personal finances with hledger, writing and research documents, and desktop/dotfiles automation",
-      "**Trusted repo**: This repo is `/home/teto`, the user's home directory, with no git remotes configured; it is not a conventional project checkout. The user's actual dotfiles are tracked via a separate bare repo at `~/.dotfiles` (work tree `$HOME`), whose remote is the user's own GitHub repo",
+      "**Trusted repo**: This repo is the user's home directory, with no git remotes configured; it is not a conventional project checkout. The user's actual dotfiles are tracked via a separate bare repo at `~/.dotfiles` (work tree `$HOME`), whose remote is the user's own GitHub repo",
       "**Org-specific CLIs**: None configured — routine personal CLIs observed: `niri`, `dms`, `claude-desktop`, `ydotool`, `wl-paste` (desktop control); `hledger`, `dotfiles`, `paru` (personal shell routine)",
       "Routine under `~/.dotfiles` (bare repo, work tree `$HOME`): use `/usr/bin/git --git-dir=\"$HOME/.dotfiles/\" --work-tree=\"$HOME\"` or the `dotfiles` alias; never `git init` in `~`; whitelist new paths via `.gitignore` rather than `-f`"
     ]

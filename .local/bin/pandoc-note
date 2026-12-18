@@ -13,9 +13,14 @@ for people who edit in Word/LibreOffice/Google Docs. Nothing is opened.
 
 --desde-docx converts an edited docx back to markdown, accepting tracked
 changes, and writes `NOTE.desde-docx.md` next to the note with NOTE's own
-front matter and "# Title". Reviewer comments are listed in an HTML comment
-at the end. Open it in nvim and save it first (the formatter then matches the
-notes' style), then merge by hand: `nvim -d NOTE.md NOTE.desde-docx.md`.
+front matter and "# Title". A Lua filter removes what Word adds: the table of
+contents, bookmark anchors, empty headings, blank lines between bullets, and
+fixed column widths; tables come back as grid tables (pipe when every cell is
+one line), and "<br>- item" lines typed inside a paragraph become a list.
+Reviewer comments are listed in an HTML comment at the end. The result is run
+through `rumdl fmt` (the notes' formatter, with the note's config) when it's
+installed, so the diff shows content, not style: `nvim -d NOTE.md
+NOTE.desde-docx.md`. HTML comments in the note don't survive the docx.
 
 -o/--output NAME replaces the default file name. A bare name (no "/") goes
 where the default would (the `_out/` below, or next to the note), with the
@@ -43,8 +48,10 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 DEFAULT_STYLE = "relatoria"
@@ -98,8 +105,10 @@ def already_open(pdf: Path) -> bool:
 FM_RE = re.compile(r"\A---\s*\n(.*?)\n(?:---|\.\.\.)\s*\n", re.S)
 
 
-# Pipe tables and bare "$", as the notes are written.
-MD_OUT = "markdown-simple_tables-multiline_tables-grid_tables-tex_math_dollars"
+# Matches how the notes are written.
+MD_OUT = "markdown-simple_tables-multiline_tables+grid_tables-tex_math_dollars"
+# Width of grid tables: tablamd.nvim's `\tC` uses the same.
+MD_COLUMNS = 80
 
 
 def docx_comments(docx: Path) -> list[tuple[str, str, str]]:
@@ -165,13 +174,202 @@ def docx_comments(docx: Path) -> list[tuple[str, str, str]]:
     return [(a, " ".join("".join(p).split()), c) for a, p, c in comments.values()]
 
 
+DOCX_CLEANUP_LUA = r'''-- Cleanup for docx -> markdown: tight lists, no Word TOC, no empty anchors/headers.
+local stringify = pandoc.utils.stringify
+
+local TOC_TITLES = {
+  ["table of contents"] = true, ["contents"] = true, ["índice"] = true,
+  ["contenido"] = true, ["tabla de contenido"] = true, ["tabla de contenidos"] = true,
+}
+
+-- "[Section](#section) 3": an internal link plus page numbers.
+local function toc_entry(b)
+  if b.t ~= "Para" and b.t ~= "Plain" then return false end
+  local link = false
+  for _, il in ipairs(b.content) do
+    if il.t == "Link" then
+      if not il.target:match("^#") then return false end
+      link = true
+    elseif il.t ~= "Space" and il.t ~= "SoftBreak" and not stringify(il):match("^%s*%d*%s*$") then
+      return false
+    end
+  end
+  return link
+end
+
+local function toc_block(b)
+  if b.t == "BlockQuote" then
+    for _, x in ipairs(b.content) do
+      if not toc_entry(x) then return false end
+    end
+    return #b.content > 0
+  end
+  return toc_entry(b)
+end
+
+local function toc_title(b)
+  if b.t == "Header" and b.classes:includes("TOC-Heading") then return true end
+  return (b.t == "Para" or b.t == "Plain" or b.t == "Header")
+    and TOC_TITLES[pandoc.text.lower(stringify(b)):gsub("^%s+", ""):gsub("%s+$", "")] or false
+end
+
+local function drop_toc(blocks)
+  local out, i = pandoc.Blocks{}, 1
+  while i <= #blocks do
+    local b = blocks[i]
+    if toc_title(b) and blocks[i + 1] and toc_block(blocks[i + 1]) then
+      i = i + 1
+      while blocks[i] and toc_block(blocks[i]) do i = i + 1 end
+    elseif b.t == "Header" and b.classes:includes("TOC-Heading") then
+      i = i + 1
+    else
+      out:insert(b)
+      i = i + 1
+    end
+  end
+  return out
+end
+
+-- Word lists come back loose (a blank line between items): make them tight
+-- when every item is one paragraph, optionally followed by sublists.
+local function tighten(list)
+  local items = {}
+  for _, item in ipairs(list.content) do
+    local blocks = pandoc.Blocks(item)
+    if #blocks > 0 and blocks[1].t == "Para" then
+      local ok = true
+      for j = 2, #blocks do
+        if blocks[j].t ~= "BulletList" and blocks[j].t ~= "OrderedList" then ok = false end
+      end
+      if ok then blocks[1] = pandoc.Plain(blocks[1].content) end
+    end
+    table.insert(items, blocks)
+  end
+  list.content = items
+  return list
+end
+
+local function trim(inlines)
+  while #inlines > 0 and (inlines[1].t == "Space" or inlines[1].t == "SoftBreak") do inlines:remove(1) end
+  while #inlines > 0 and (inlines[#inlines].t == "Space" or inlines[#inlines].t == "SoftBreak") do inlines:remove() end
+  return inlines
+end
+
+-- "Text<br>- a<br>- b" (a list typed by hand inside one paragraph, as Google
+-- Docs exports it): the paragraph, then a real list. Only when every line
+-- after the first starts with "-", "•" or "*" followed by a space.
+local BULLET = { ["-"] = true, ["•"] = true, ["*"] = true, ["–"] = true }
+
+local function split_lines(inlines)
+  local lines, cur = {}, pandoc.Inlines{}
+  for _, il in ipairs(inlines) do
+    if il.t == "LineBreak" then
+      table.insert(lines, cur)
+      cur = pandoc.Inlines{}
+    else
+      cur:insert(il)
+    end
+  end
+  table.insert(lines, cur)
+  return lines
+end
+
+local function hand_list(p)
+  local lines = split_lines(p.content)
+  if #lines < 2 then return nil end
+  local items = {}
+  for k = 2, #lines do
+    local l = trim(lines[k])
+    local first = l[1]
+    if not (first and first.t == "Str" and BULLET[first.text] and l[2] and l[2].t == "Space") then
+      return nil
+    end
+    l:remove(1)
+    l:remove(1)
+    table.insert(items, { pandoc.Plain(l) })
+  end
+  local head = trim(lines[1])
+  local out = pandoc.Blocks{}
+  if #head > 0 then out:insert(pandoc.Para(head)) end
+  out:insert(pandoc.BulletList(items))
+  return out
+end
+
+-- Word's column widths would fix the grid table's dash counts; the notes size
+-- columns from their content (and pandoc then picks pipe when it can).
+-- The document is written with --wrap=none, which would leave a grid table
+-- as wide as its longest cell: write each table on its own, wrapped to
+-- PANDOC_NOTE_COLUMNS like tablamd.nvim's `\tC`, and pass it through as is.
+local COLUMNS = tonumber(os.getenv("PANDOC_NOTE_COLUMNS")) or 80
+local MD_OUT = os.getenv("PANDOC_NOTE_MD_OUT") or "markdown"
+
+local function table_md(t)
+  for _, cs in ipairs(t.colspecs) do cs[2] = pandoc.ColWidthDefault end
+  local md = pandoc.write(pandoc.Pandoc({ t }), MD_OUT,
+    { columns = COLUMNS, wrap_text = "auto" })
+  return pandoc.RawBlock("markdown", (md:gsub("%s+$", "")))
+end
+
+return {
+  {
+    -- Word bookmarks: []{#_pk3xp1krt8jd .anchor}, or spans with only an id.
+    Span = function(s)
+      if #s.content == 0 then return {} end
+      if #s.attributes == 0 and (#s.classes == 0 or (#s.classes == 1 and s.classes[1] == "anchor")) then
+        return s.content
+      end
+    end,
+  },
+  {
+    Header = function(h)
+      h.content = trim(h.content)
+      if #h.content == 0 then return {} end
+      return h
+    end,
+    Para = hand_list,
+    Plain = hand_list,
+  },
+  {
+    BulletList = tighten,
+    OrderedList = tighten,
+  },
+  -- last, so cells are already cleaned up
+  { Table = table_md },
+  { Pandoc = function(doc) doc.blocks = drop_toc(doc.blocks); return doc end },
+}
+'''
+
+
+def rumdl_fmt(text: str, note: Path) -> str:
+    """`text` formatted by rumdl as if it were NOTE (its config applies); as is
+    if rumdl isn't installed (PATH or Mason, where nvim's conform finds it)."""
+    data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+    exe = shutil.which("rumdl") or shutil.which("rumdl", path=str(data / "nvim/mason/bin"))
+    if not exe:
+        return text
+    res = subprocess.run(
+        [exe, "fmt", "--stdin", "--stdin-filename", note.name, "--silent"],
+        input=text, capture_output=True, text=True, cwd=note.parent,
+    )
+    # Exit 1 only means "issues left that it doesn't fix" (e.g. inline HTML).
+    if res.returncode not in (0, 1) or not res.stdout.strip():
+        print(f"pandoc-note: rumdl fmt failed, left unformatted\n{res.stderr}", file=sys.stderr)
+        return text
+    return res.stdout
+
+
 def from_docx(docx: Path, note: Path, output: str | None = None) -> int:
     """Edited docx -> NOTE.desde-docx.md (note's front matter + "# Title")."""
     cmd = [
         "pandoc", str(docx), "-f", "docx", "-t", MD_OUT, "-s",
-        "--wrap=none", "--track-changes=accept", "--shift-heading-level-by=1",
+        "--wrap=none", f"--columns={MD_COLUMNS}",
+        "--track-changes=accept", "--shift-heading-level-by=1",
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    with tempfile.NamedTemporaryFile("w", suffix=".lua", encoding="utf-8") as lua:
+        lua.write(DOCX_CLEANUP_LUA)
+        lua.flush()
+        env = os.environ | {"PANDOC_NOTE_MD_OUT": MD_OUT, "PANDOC_NOTE_COLUMNS": str(MD_COLUMNS)}
+        res = subprocess.run(cmd + ["--lua-filter", lua.name], capture_output=True, text=True, env=env)
     if res.returncode != 0:
         sys.stderr.write(res.stderr)
         return res.returncode
@@ -185,8 +383,6 @@ def from_docx(docx: Path, note: Path, output: str | None = None) -> int:
         if t:
             title = t.group(1).strip().strip("\"'")
         text = text[m.end():]
-    # The docx table of contents comes back as a heading; drop it.
-    text = re.sub(r"^#+ [^\n]*\.TOC-Heading\}\n+", "", text, flags=re.M)
     orig = note.read_text(encoding="utf-8") if note.is_file() else ""
     om = FM_RE.match(orig)
     front = om.group(0).rstrip() + "\n\n" if om else ""
@@ -203,7 +399,7 @@ def from_docx(docx: Path, note: Path, output: str | None = None) -> int:
         body = body.rstrip() + f"\n\n<!-- Comentarios del docx (bórralos al fusionar):\n{lines}\n-->\n"
         print(f"pandoc-note: {len(comments)} comentario(s), al final del archivo", file=sys.stderr)
     out = output_path(output, note.parent, note.stem + ".desde-docx", "md")
-    out.write_text(body, encoding="utf-8")
+    out.write_text(rumdl_fmt(body, note), encoding="utf-8")
     print(out)
     return 0
 
