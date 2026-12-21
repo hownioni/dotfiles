@@ -16,6 +16,10 @@
 /rofi/dpi.rasi
 dank*
 dms*
+!/niri/dms/
+/niri/dms/*
+!/niri/dms/binds.kdl
+!/niri/dms/windowrules.kdl
 
 #This below is added by the dotconf-add function
 !/bash/
