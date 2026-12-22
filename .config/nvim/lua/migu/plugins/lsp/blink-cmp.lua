@@ -157,7 +157,7 @@ return {
         config = function(_, opts)
             require("blink.cmp").setup(opts)
 
-            -- blink 1.10.2 bug: % or # in an input() prompt crashes filename-modifier completion.
+            -- blink 1.10.2 bug: % or # in an input() prompt crashes filename-modifier completion (fixed on main by #2698).
             local cmdline_utils = require("blink.cmp.sources.cmdline.utils")
             local contains_filename_modifiers = cmdline_utils.contains_filename_modifiers
             cmdline_utils.contains_filename_modifiers = function(...)
