@@ -50,20 +50,6 @@
     "init": "user-invocable-only",
     "packet-tracer": "off"
   },
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Edit|MultiEdit|Write|Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$HOME/.claude/hooks/guard-learning-lines.sh\"",
-            "onFailure": "block"
-          }
-        ]
-      }
-    ]
-  },
   "statusLine": {
     "type": "command",
     "command": "bash ~/.claude/statusline.sh"
