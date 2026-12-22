@@ -29,8 +29,7 @@ done
 ydotool mousemove --absolute -x 0 -y 0
 ydotool mousemove -x "$x" -y "$y"
 # Nudge 1 px and back. Without small motions after the jump, Qt5/XCB apps under
-# xwayland-satellite (e.g. Packet Tracer) ignore the click although they track
-# the motion (verified 2026-12-01: jump+click failed 6/6, jump+nudge+click worked).
+# xwayland-satellite ignore the click although they track the motion.
 sleep 0.1
 ydotool mousemove -x 1 -y 0
 sleep 0.05

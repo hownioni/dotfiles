@@ -6,7 +6,7 @@ Images are saved at LOGICAL resolution (or smaller), so for any result:
     logical_y = offset_y + image_y / scale
 (the script prints offset and scale on its last line).
 
-  shot                          full screen, logical size (1706x1066)
+  shot                          full screen, logical size
   shot --scale 0.5              full screen, half of logical size (overview)
   shot --around X Y [--size S]  S x S logical crop centred on X,Y (default 300)
   shot --region X Y W H         logical rectangle
