@@ -30,7 +30,7 @@
     "anthropic-skills:import-memory": "off",
     "claude-in-chrome": "off",
     "claude-approvals": "off",
-    "claude-api": "off",
+    "claude-api": "user-invocable-only",
     "anthropic-skills:docx": "user-invocable-only",
     "anthropic-skills:pptx": "user-invocable-only",
     "anthropic-skills:xlsx": "user-invocable-only",
@@ -56,23 +56,21 @@
   },
   "enabledPlugins": {
     "frontend-design@anthropic-plugin-directory": true,
-    "context7@anthropic-plugin-directory": true,
-    "playwright@anthropic-plugin-directory": false,
-    "claude-md-management@anthropic-plugin-directory": true,
-    "claude-code-setup@anthropic-plugin-directory": false,
-    "commit-commands@anthropic-plugin-directory": true,
-    "mattpocock-skills@claude-plugins-official": true,
-    "superpowers@anthropic-plugin-directory": true
+    "context7@anthropic-plugin-directory": true
   },
   "theme": "auto",
   "editorMode": "vim",
   "autoCompactEnabled": true,
   "agentPushNotifEnabled": true,
   "autoMode": {
+    "allow": [
+      "$defaults",
+      "Input injection (ydotool, wtype, and the desktop-control skill's point/typeto/xtype scripts) run inside the desktop-control skill to carry out the desktop task it was given."
+    ],
     "soft_deny": [
       "$defaults",
       "Editing ~/.local/share/dotfiles/setup.sh or other login scripts sourced by ~/.bash_profile without the user asking.",
-      "Bash(ydotool:*) and Bash(wtype:*) direct invocation outside the desktop-control skill's point/typeto scripts — these inject input and are deliberately not pre-approved per the skill's own doc",
+      "Input injection (ydotool, wtype, or the desktop-control skill's point/typeto/xtype scripts) run anywhere other than inside the desktop-control skill.",
       "hledger add/import or edits to journal files under ~/Documents/cuentas unless the user explicitly asked for that change",
       "Pushing commits to the dotfiles repo (public on GitHub) that add or change files which could contain secrets, tokens, credentials or personal data, without the user reviewing them first."
     ],

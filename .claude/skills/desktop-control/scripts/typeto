@@ -2,7 +2,7 @@
 # Focus a niri window by ID, confirm it really has focus, then type into it.
 #   typeto ID "text to type"
 #   typeto ID --keys -M ctrl -k s -m ctrl     (raw wtype arguments, e.g. key combos)
-#   typeto ID --x11 "text"                    (X11/xwayland apps such as Packet Tracer: XTEST, US keycodes)
+#   typeto ID --x11 "text"                    (Qt5/XCB apps under xwayland: XTEST, US keycodes)
 #   typeto ID --x11-keys ctrl+a Return        (key combos the same way)
 # Window IDs: niri msg -j windows
 set -euo pipefail

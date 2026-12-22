@@ -1,6 +1,6 @@
 ---
 name: session-handoff
-description: Use when the user says "session handoff", "wrap up session", "hand off", "handoff summary", or wants a structured end-of-session summary before clearing context. Writes a timestamped handoff file to ~/.claude/handoffs/ covering decisions, shipped changes, key files, running state, verification steps, deferrals, and open questions so a fresh agent can continue seamlessly by reading the file.
+description: Use when the user wants to end a session and hand its state to a fresh one ("session handoff", "wrap up session"), or says they are about to `/clear`. Writes a timestamped handoff file to ~/.claude/handoffs/ covering decisions, shipped changes, key files, running state, verification steps, deferrals, and open questions so a fresh agent can continue by reading the file.
 ---
 
 # Session Handoff
@@ -11,16 +11,12 @@ The handoff is written to a **file**, not chat. This is the point: chat is wiped
 
 This is a **context-handoff artifact**, not a status report. The audience is a future instance of you, not a stakeholder.
 
-## When to invoke
-
-User says: "session handoff", "wrap up session", "hand off", "handoff summary", "let's wrap up", "summarize before I clear", or any near-equivalent. Also invoke proactively if the user says they're about to `/clear` without having run it yet.
-
 ## How to produce the summary
 
 1. **Review the full conversation**, not just the last few turns. Handoffs miss things when they only summarize recent context.
 2. **Pull state from these sources (in order):**
    - Plan files referenced this session — use the exact path shown when the plan was written or approved; don't guess a directory.
-   - Task list state (TaskList, or TodoWrite in older sessions) — any in-progress or pending tasks.
+   - Task list state — any in-progress or pending tasks.
    - Background tasks you started with `run_in_background` — record the task ID **and** the command/process it runs, so the next agent can find it with `pgrep -af` even if the task ID is no longer reachable from a fresh session.
    - Files created or modified this session — you know what you touched; don't grep to re-discover.
    - Memory files written or updated (`~/.claude/projects/<project>/memory/`).
@@ -103,16 +99,7 @@ To find the most recent handoff later: `ls -t ~/.claude/handoffs/ | head`.
 2. **Never invent state.** If a section has nothing to report, write "none" — do not omit the section. Structure stability is the whole point.
 3. **Absolute paths always.** The next agent may have a different working directory, and the handoff file itself lives outside the project.
 4. **If a plan file drove the session, name it first** in "Key files" so the next agent reads it before anything else.
-5. **No emojis, no hype, no "great job" summaries.** Terse and concrete — paths, commands, shell IDs, decisions. Match the tone of a seasoned engineer handing off at end-of-shift.
+5. **Write it like an engineer handing off at end of shift:** paths, commands, task IDs and decisions, in plain sentences.
 6. **Background processes are critical.** If you started any `run_in_background` tasks, their IDs and commands must appear in "Running state" with how to stop them — the next agent cannot find them otherwise.
 
-## Anti-patterns — do not do these
-
-- Summarizing the last 3 turns and calling it a handoff.
-- Listing files by relative path.
-- Skipping the "Running state" section because "nothing is running" — write "none" instead.
-- Writing the file but not printing its path in chat — a timestamped file in a central dir is undiscoverable unless you surface it.
-- Echoing the full summary into chat as well as the file — the file is the deliverable; chat carries only the confirmation block.
-- Putting the `/rename` suggestion inside the `.md` file — it's a chat-only aid for finding the session later.
-- Adding a "what went well / what went poorly" retrospective. This isn't a retro.
-- Recommending next steps beyond the single "Pick up here" line. The next agent decides; you just hand off.
+The handoff covers state, not a retrospective, and its only recommendation is the "Pick up here" line: the next agent decides the rest.

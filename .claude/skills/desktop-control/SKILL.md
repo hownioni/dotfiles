@@ -1,9 +1,9 @@
 ---
 name: desktop-control
-description: Control the user's Linux desktop from the terminal (niri Wayland compositor + Dux Shell `dms`). Use when taking screenshots, recording the screen, listing/focusing/moving windows, simulating mouse clicks or typing (ydotool, wtype), showing toasts/notifications, toggling do-not-disturb, bar/dock, theme, brightness or audio. Runs as a separate Haiku subagent that cannot see this conversation: pass a self-contained task as the argument (which app or window, what to do, what result to expect).
+description: Control the user's Linux desktop from the terminal (niri Wayland compositor + Dux Shell `dms`). Use when taking screenshots, recording the screen, listing/focusing/moving windows, simulating mouse clicks or typing (ydotool, wtype), showing toasts/notifications, toggling do-not-disturb, bar/dock, theme, brightness or audio. Runs as a separate subagent that cannot see this conversation: pass a self-contained task as the argument (which app or window, what to do, what result to expect).
 allowed-tools: Bash(claude-desktop *), Bash(${CLAUDE_SKILL_DIR}/scripts/shot *), Bash(${CLAUDE_SKILL_DIR}/scripts/record *), Bash(niri msg -j windows), Bash(niri msg -j focused-window), Bash(niri msg -j focused-output), Bash(niri msg -j outputs), Bash(dms ipc call toast *), Bash(dms ipc call notifications getDoNotDisturb), Read(~/.cache/claude-shots/**)
 context: fork
-model: claude-haiku-5-5
+model: claude-opus-5-6
 background: false
 ---
 
@@ -27,11 +27,11 @@ End with a short report the caller can check without opening images. Do not past
 
 # Controlling the desktop from the terminal
 
-Verified 2026-11-30 against local `--help` and upstream docs (context7).
-Arch Linux, niri 26.04, Dux Shell (`dux-shell` 2.1.2, Quickshell-based, CLI `dms`), ydotool 1.0.4, wf-recorder 0.6.0, wtype 0.4.
-This laptop: single display eDP-1, 2560x1600 physical, shown as 1706x1066 logical (scale 1.5).
+Arch Linux with niri, Dux Shell (`dux-shell`, Quickshell-based, CLI `dms`), ydotool, wf-recorder and wtype.
+Verified 2026-11-30 with niri 26.04, dux-shell 2.1.2, ydotool 1.0.4, wf-recorder 0.6.0 and wtype 0.4. Installed versions may be newer: if a command fails or behaves differently, check its `--help`.
+Read each output's size, scale and position from `niri msg -j outputs`.
 `shot` and `record` detect niri's focused output (`niri msg -j focused-output`), so they work unchanged on other machines. `shot --output NAME` / `RECORD_OUTPUT=NAME record start` pick another output.
-With several outputs, `point` coordinates are global layout coordinates (from the top-left of the whole layout), not per-output. Add the output's logical x/y from `niri msg -j outputs` to a shot's coordinates (untested: only one display here).
+With several outputs, `point` coordinates are global layout coordinates (from the top-left of the whole layout), not per-output. Add the output's logical x/y from `niri msg -j outputs` to a shot's coordinates (untested with more than one display).
 All coordinates below are LOGICAL pixels.
 
 Scripts live in `${CLAUDE_SKILL_DIR}/scripts/` (called `S/` below). Always invoke them by this full path, because the pre-approved permission rules match it exactly.
@@ -55,10 +55,10 @@ Anything that injects input (`point --click`, `typeto`, `xtype`, raw `ydotool`/`
 ## 2. Screenshots: `S/shot` (cheap on tokens)
 Saves to `~/.cache/claude-shots/` (files older than 24 h are pruned). It prints the path, then `offset=X,Y scale=F size=WxH output=NAME`. It never touches the clipboard and shows no notification.
 Map an image pixel back to the screen: `logical = offset + image_px / scale`.
-- `S/shot --scale 0.5`: whole-screen overview (854x534). **Start here.**
+- `S/shot --scale 0.5`: whole-screen overview. **Start here.**
 - `S/shot --region X Y W H`: zoom into an area to read text or find a target.
 - `S/shot --around X Y [--size 300]`: small crop, e.g. to check a pointer position.
-- `S/shot`: full logical resolution (1706x1066). Use only when small text across the whole screen matters.
+- `S/shot`: full logical resolution. Use only when small text across the whole screen matters.
 - No window mode: `S/shot --window` refuses on purpose. To look at one window, find it in a `--scale 0.5` overview and zoom in with `--region`.
 - `--no-cursor` hides the pointer.
 Prefer the smallest image that answers the question: a 300x300 crop costs roughly 120 tokens vs about 2,000 for a full screenshot.
@@ -69,19 +69,19 @@ Transient UI (toasts, menus, tooltips, bars that show only while hovered) is gon
 - `S/point X Y --click [left|right|middle] [--double]`: moves and clicks, with no screenshot. Take a `shot` afterwards to see the result.
 - Workflow: find the target in a shot → `point X Y` to verify → `point X Y --click`.
 - niri is a scrolling layout: focusing a window (`focus-window`, `typeto`) or closing one can scroll other windows to new positions. After any focus change, take a fresh shot before using old coordinates.
-- Moves are exactly 1:1 logical px while the helper is on (verified). It refuses to run when the helper is off, because libinput acceleration makes moves nonlinear.
-- After the jump, `point` nudges the pointer 1 px and back before clicking. Qt5/XCB apps under xwayland-satellite (Packet Tracer) track a bare jump but ignore the click that follows. With the nudge, clicks landed 14/14 in PT, including right after closing a device window with `niri msg action close-window`; without it, 0/6. Raw `ydotool click` after a raw `mousemove` has the same problem, so go through `point`. A Tk test window got every click even without it (other toolkits untested).
+- Moves are exactly 1:1 logical px while the helper is on. It refuses to run when the helper is off, because libinput acceleration makes moves nonlinear.
+- After the jump, `point` nudges the pointer 1 px and back before clicking. Qt5/XCB apps under xwayland-satellite track a bare jump but ignore the click that follows. Raw `ydotool click` after a raw `mousemove` has the same problem, so go through `point`.
 - Click the window you're working in only after focusing it (`niri msg action focus-window --id N`) and taking a fresh shot. Clicking an unfocused window makes niri focus it and scroll it into view, so the window slides away under the pointer and the click misses.
 - Checking where X thinks the pointer is: xwayland-satellite places every X window at root (0,0), so X root coordinates don't match screen coordinates. Use `query_pointer().child` (python-xlib, `DISPLAY=:0`) to see which X window is under the pointer.
 
 ## 4. Keyboard: `S/typeto` (wtype, or XTEST with `--x11`)
 - `S/typeto ID "text"`: focuses niri window ID, confirms it really has focus, then types. It refuses if focus didn't move.
-- `S/typeto ID --keys -M ctrl -k s -m ctrl`: raw wtype arguments for key combos (-M press modifier, -k key name, -m release modifier).
-- **X11 apps under xwayland-satellite (Packet Tracer): use `--x11`, never plain wtype.** Qt5/XCB there reads keycodes with a US keymap whatever the layout, and wtype's improvised keycodes arrive as other keys: its first character lands as keycode 9 = Escape, which closes PT's Web Browser app (a second one closes the device window). Seen 2026-12-01, solved 2026-12-06.
+- `S/typeto ID --keys -M ctrl -k s -m ctrl`: raw wtype arguments for key combos (-M press modifier, -k key name, -m release modifier). Named keys need `-k` (`--keys -k Escape`); a bare word is typed as text.
+- **Qt5/XCB apps under xwayland-satellite: use `--x11`, never plain wtype.** They read keycodes with a US keymap whatever the layout, and wtype's improvised keycodes arrive as other keys: its first character lands as keycode 9 = Escape, which can close the window or dialog you're typing in.
   - `S/typeto ID --x11 "http://host/a_b?x=1"`: types via XTEST (`S/xtype`) with the keycodes a US keyboard would send, 50 ms per key. Printable ASCII only; it refuses anything else (e.g. `ñ`) before sending a key.
   - `S/typeto ID --x11-keys ctrl+a Return`: combos and named keys (Return, Tab, BackSpace, Escape, Delete, Home, End, arrows, modifiers ctrl/shift/alt/super).
   - XTEST goes to the X window that has focus. Click the text field with `point --click` first (the first click after opening a window or tab often misses: check with a shot), then call typeto with the device window's ID.
-  - Verified in PT 2026-12-06: a URL with `: / . _ ? =` came out exact, and Ctrl+A and Return closed nothing. XTEST with the server's own (latam) keymap is wrong for PT: `:`→`>`, `/`→`&`.
+  - XTEST with the server's own (latam) keymap is wrong for these apps: `:`→`>`, `/`→`&`.
   - `S/xtype` sends to whatever has focus and doesn't check which window that is. Don't run it alone; go through typeto.
 - Find IDs with `niri msg -j windows` (fields: id, title, app_id, is_focused).
 - Never type into the terminal running Claude: the text would land in the prompt.
@@ -97,7 +97,7 @@ Transient UI (toasts, menus, tooltips, bars that show only while hovered) is gon
 - `niri msg -j windows` / `niri msg -j focused-window` / `niri msg -j outputs`: JSON.
 - `niri msg action <action>`: focus-window --id N, fullscreen-window, close-window, move-window-*, etc. (`niri msg action --help`).
 - `niri msg --print-request action ...` shows the raw JSON; `niri msg raw-request` sends one.
-- Ask before closing or moving the user's own windows (browser, chat apps).
+- Close or move the user's own windows (browser, chat apps) only when the task explicitly says to; otherwise leave them and say so in the report.
 
 ## 7. Dux Shell IPC (`dms ipc call <target> <function>`)
 - `dms ipc --help` lists every target and function. Useful ones:
@@ -111,7 +111,7 @@ Transient UI (toasts, menus, tooltips, bars that show only while hovered) is gon
 - `ffmpeg -f x11grab` does NOT work: xwayland-satellite is rootless, so it captures a black frame.
 - `niri msg action screenshot-screen` always copies to the clipboard. Use `S/shot`.
 - Raw `dms screenshot` without `--no-clipboard` overwrites the user's clipboard.
-- Don't use `dms screenshot window` (or niri's screenshot-window). On niri, dms delegates window capture to niri, which ignores `--no-clipboard` and `--no-notify`. The image becomes the current clipboard and a history entry, and niri shows "Screenshot captured". Nothing is lost (Dux Shell keeps a 100-entry history), but the paste target changes and the oldest entry is evicted. Window shots also give no screen coordinates, so `--region` is better anyway. Verified 2026-11-30 with dbus-monitor.
+- Don't use `dms screenshot window` (or niri's screenshot-window). On niri, dms delegates window capture to niri, which ignores `--no-clipboard` and `--no-notify`. The image becomes the current clipboard and a history entry, and niri shows "Screenshot captured". Nothing is lost (Dux Shell keeps a 100-entry history), but the paste target changes and the oldest entry is evicted. Window shots also give no screen coordinates, so `--region` is better anyway.
 - Clipboard: `dms clipboard history --json` (id, mimeType, isImage, timestamp, preview). `dms clipboard get <id> --copy` restores any entry, images too; `dms clipboard delete <id>` removes one. Don't print `preview`/contents unless the user asks: it can hold private text.
 - Raw wf-recorder without `-y` hangs on an overwrite prompt when the file already exists.
 - `niri msg action close-window` on a kitty window that is still running a program opens kitty's confirm prompt instead of closing. For test windows Claude opened itself, kill the PID from `niri msg -j windows` instead (never do this to the user's windows).
