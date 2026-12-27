@@ -15,6 +15,12 @@ return {
                     { icon = " ", key = "p", desc = "Projects", action = "<leader>pp" },
                     { icon = " ", key = "c", desc = "Settings", action = ":cd ~/.config/nvim | Oil ." },
                     { icon = "󱗼 ", key = "d", desc = "Dotfiles", action = ":cd ~/.config | Oil ." },
+                    {
+                        icon = "󰄔 ",
+                        key = "h",
+                        desc = "Hledger",
+                        action = ":cd ~/Documents/cuentas | exe 'edit +$' strftime('%Y.journal')",
+                    },
                     { icon = "󰿅 ", key = "q", desc = "Quit", action = ":qa" },
                 },
             },
