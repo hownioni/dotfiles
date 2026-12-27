@@ -123,7 +123,7 @@ return {
                     yamlls = {},
                     marksman = {},
                     asm_lsp = {},
-                    taplo = {},
+                    tombi = {},
                     texlab = {
                         -- Match $aux_dir in ~/.config/latexmk/latexmkrc; texlab
                         -- only infers it from a project-local latexmkrc.

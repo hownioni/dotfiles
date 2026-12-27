@@ -16,19 +16,24 @@ return {
         --
         -- Examples:
         --  - va)  - [V]isually select [A]round [)]paren
-        --  - yinq - [Y]ank [I]nside [N]ext [Q]uote
+        --  - yiq  - [Y]ank [I]nside [Q]uote
         --  - ci'  - [C]hange [I]nside [']quote
         "nvim-mini/mini.ai",
-        opts = { n_lines = 500 },
+        opts = {
+            n_lines = 500,
+            -- Leave `an`/`in` to Neovim's node selection
+            mappings = { around_next = "", inside_next = "" },
+        },
     },
     {
-        -- Add/delete/replace surroundings (brackets, quotes, etc.)
+        -- Add/delete/change surroundings (brackets, quotes, etc.)
         --
-        -- - saiw) - [S]urround [A]dd [I]nner [W]ord [)]Paren
-        -- - sd'   - [S]urround [D]elete [']quotes
-        -- - sr)'  - [S]urround [R]eplace [)] [']
-        "nvim-mini/mini.surround",
-        opts = {},
+        -- - ysiw) - add parens around word
+        -- - ds'   - delete quotes
+        -- - cs)'  - change parens to quotes
+        "kylechui/nvim-surround",
+        version = "^4.0.0",
+        event = "VeryLazy",
     },
     {
         "nvim-mini/mini.align",

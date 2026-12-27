@@ -13,6 +13,8 @@ return {
     lazy = false,
     keys = {
         { "<C-n>", ":Neotree reveal<CR>", desc = "NeoTree reveal", silent = true },
+        { "<leader>op", "<cmd>Neotree toggle<cr>", desc = "project sidebar" },
+        { "<leader>oP", "<cmd>Neotree reveal<cr>", desc = "find file in sidebar" },
     },
     ---@module "neo-tree"
     ---@type neotree.Config?
@@ -31,6 +33,7 @@ return {
             },
         },
         filesystem = {
+            hijack_netrw_behavior = "disabled",
             window = {
                 mappings = {
                     ["<C-n>"] = "close_window",

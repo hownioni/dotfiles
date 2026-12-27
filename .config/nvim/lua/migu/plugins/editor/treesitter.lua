@@ -34,11 +34,6 @@ return {
         lazy = false,
         build = ":TSUpdate",
         dependencies = { "OXY2DEV/markview.nvim" },
-        keys = {
-            { "<leader>nn", "van", mode = "n", remap = true, desc = "select treesitter node" },
-            { "<leader>nn", "an", mode = "x", remap = true, desc = "expand to parent node" },
-            { "<leader>nd", "in", mode = "x", remap = true, desc = "shrink to child node" },
-        },
         config = function()
             local ts = require("nvim-treesitter")
             ts.install(ensure_installed)

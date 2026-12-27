@@ -2,7 +2,7 @@ return {
     "sindrets/diffview.nvim",
     keys = {
         { "<leader>gd", "<cmd>DiffviewOpen<cr>",          desc = "diffview open" },
-        { "<leader>gH", "<cmd>DiffviewFileHistory %<cr>", desc = "file history" },
+        { "<leader>gL", "<cmd>DiffviewFileHistory %<cr>", desc = "file history" },
     },
     config = function()
         local actions = require("diffview.actions")

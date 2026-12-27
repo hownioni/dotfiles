@@ -12,6 +12,14 @@ return {
             desc = "format buffer",
         },
         {
+            "<leader>cf",
+            function()
+                require("conform").format({ async = true, lsp_format = "fallback" })
+            end,
+            mode = { "n", "x" },
+            desc = "format buffer/region",
+        },
+        {
             "<leader>tf",
             function()
                 vim.g.disable_autoformat = not vim.g.disable_autoformat

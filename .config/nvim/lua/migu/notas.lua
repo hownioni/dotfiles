@@ -122,12 +122,12 @@ end
 local function apply(edit, uris)
     local was_loaded = {}
     for _, uri in ipairs(uris) do
-        local b = vim.fn.bufnr(vim.uri_to_fname(uri))
+        local b = vim.fn.bufnr(vim.uri.to_fname(uri))
         was_loaded[uri] = b ~= -1 and vim.api.nvim_buf_is_loaded(b)
     end
     vim.lsp.util.apply_workspace_edit(edit, "utf-8")
     for _, uri in ipairs(uris) do
-        local b = vim.uri_to_bufnr(uri)
+        local b = vim.uri.to_buf(uri)
         if vim.api.nvim_buf_is_loaded(b) then
             vim.api.nvim_buf_call(b, function()
                 vim.cmd("silent noautocmd update")
@@ -200,7 +200,7 @@ function M.rename(new_stem)
             end
         end
         if #edits > 0 then
-            local uri = vim.uri_from_fname(path)
+            local uri = vim.uri.from_fname(path)
             table.insert(changes, { textDocument = { uri = uri, version = vim.NIL }, edits = edits })
             table.insert(uris, uri)
             count = count + #edits
@@ -210,7 +210,7 @@ function M.rename(new_stem)
     local new_path = vim.fs.dirname(old_path) .. "/" .. new_stem .. ".md"
     table.insert(
         changes,
-        { kind = "rename", oldUri = vim.uri_from_fname(old_path), newUri = vim.uri_from_fname(new_path) }
+        { kind = "rename", oldUri = vim.uri.from_fname(old_path), newUri = vim.uri.from_fname(new_path) }
     )
     apply({ documentChanges = changes }, uris)
     vim.notify(string.format("notas: %s → %s (%d links in %d notes)", old_stem, new_stem, count, #uris))
@@ -237,7 +237,7 @@ function M.move(dir)
     end
     apply({
         documentChanges = {
-            { kind = "rename", oldUri = vim.uri_from_fname(old_path), newUri = vim.uri_from_fname(new_path) },
+            { kind = "rename", oldUri = vim.uri.from_fname(old_path), newUri = vim.uri.from_fname(new_path) },
         },
     }, {})
     vim.notify("notas: moved to " .. new_path:sub(#root + 2))
@@ -250,7 +250,7 @@ function M.attach(buf)
         return
     end
     local function map(lhs, rhs, desc)
-        vim.keymap.set("n", lhs, rhs, { buffer = buf, desc = desc })
+        vim.keymap.set("n", lhs, rhs, { buf = buf, desc = desc })
     end
     map("<localleader>nf", M.find, "find note")
     map("<localleader>nr", function()

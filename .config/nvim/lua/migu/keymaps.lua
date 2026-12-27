@@ -58,10 +58,17 @@ map("<A-j>", ":<C-u>execute \"'<,'>move '>+\" . v:count1<cr>gv=gv", "move down",
 map("<A-k>", ":<C-u>execute \"'<,'>move '<-\" . (v:count1 + 1)<cr>gv=gv", "move up", nil, "v")
 
 -- buffers
-map("[b", "<cmd>bprevious<cr>", "prev buffer")
-map("]b", "<cmd>bnext<cr>", "next buffer")
-map("<leader>bb", "<cmd>e #<cr>", "switch to other buffer")
+map("<leader>`", "<cmd>e #<cr>", "switch to last buffer")
+map("<leader>bl", "<cmd>e #<cr>", "switch to last buffer")
+map("<leader>bn", "<cmd>bnext<cr>", "next buffer")
+map("<leader>bp", "<cmd>bprevious<cr>", "prev buffer")
+map("<leader>bN", "<cmd>enew<cr>", "new buffer")
 map("<leader>bd", "<cmd>:bd<cr>", "delete buffer and window")
+map("<leader>bk", function()
+    require("snacks").bufdelete()
+end, "kill buffer")
+map("<leader>bs", "<cmd>w<cr>", "save buffer")
+map("<leader>br", "<cmd>confirm e<cr>", "revert buffer")
 map("<leader>bO", function()
     local current = vim.fn.bufnr()
     for _, buf in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
@@ -72,18 +79,21 @@ map("<leader>bO", function()
 end, "close other buffers")
 
 -- diagnostics
-map("]d", function()
-    vim.diagnostic.jump({ count = 1, float = true })
-end, "next diagnostic")
-map("[d", function()
-    vim.diagnostic.jump({ count = -1, float = true })
-end, "prev diagnostic")
-
--- quickfix
-map("]q", "<cmd>cnext<cr>", "next quickfix item")
-map("[q", "<cmd>cprev<cr>", "prev quickfix item")
-map("]Q", "<cmd>clast<cr>", "last quickfix item")
-map("[Q", "<cmd>cfirst<cr>", "first quickfix item")
+local function jump_diagnostic(direction, severity)
+    return function()
+        vim.diagnostic.jump({
+            count = direction * vim.v.count1,
+            severity = severity,
+            on_jump = function(_, bufnr)
+                vim.diagnostic.open_float({ bufnr = bufnr, scope = "cursor", focus = false })
+            end,
+        })
+    end
+end
+map("]d", jump_diagnostic(1), "next diagnostic")
+map("[d", jump_diagnostic(-1), "prev diagnostic")
+map("]e", jump_diagnostic(1, vim.diagnostic.severity.ERROR), "next error")
+map("[e", jump_diagnostic(-1, vim.diagnostic.severity.ERROR), "prev error")
 
 -- https://github.com/mhinz/vim-galore#saner-behavior-of-n-and-n
 map("n", "'Nn'[v:searchforward].'zv'", "next search result", { expr = true }, "n")
@@ -95,6 +105,17 @@ map("N", "'nN'[v:searchforward]", "prev search result", { expr = true }, "o")
 
 -- save file
 map("<C-s>", "<cmd>w<cr><esc>", "save file", nil, { "i", "x", "n", "s" })
+map("<leader>fs", "<cmd>w<cr>", "save file")
+map("<leader>fy", "<cmd>let @+ = expand('%:p')<cr>", "yank file path")
+map("<leader>fR", function()
+    require("snacks").rename.rename_file()
+end, "rename file")
+
+-- undo
+map("<leader>su", "<cmd>packadd nvim.undotree | Undotree<cr>", "undo history")
+
+-- quit
+map("<leader>qq", "<cmd>qa<cr>", "quit")
 
 --keywordprg
 map("<leader>K", "<cmd>norm! K<cr>", "keywordprg")
@@ -109,7 +130,7 @@ map("gcO", "O<esc>Vcx<esc><cmd>normal gcc<cr>fxa<bs>", "add comment above")
 
 -- toggles
 map("<leader>ts", function()
-    vim.opt_local.spell = not vim.opt_local.spell
+    vim.opt_local.spell = not vim.opt_local.spell:get()
 end, "toggle spell")
 map("<leader>tl", function()
     vim.wo.relativenumber = not vim.wo.relativenumber
@@ -119,7 +140,6 @@ end, "toggle relative numbers")
 map("<leader>l", "<cmd>Lazy<cr>", "lazy")
 
 -- new file
-map("<leader>fn", "<cmd>enew<cr>", "new file")
 map("<leader>fN", new_typed_file, "new file with type select")
 
 -- windows
@@ -143,7 +163,7 @@ vim.api.nvim_create_autocmd("TextYankPost", {
     desc = "Highlight when yanking (copying) text",
     group = vim.api.nvim_create_augroup("highlight-yank", { clear = true }),
     callback = function()
-        vim.hl.on_yank()
+        vim.hl.hl_op()
     end,
 })
 
@@ -157,11 +177,11 @@ vim.api.nvim_create_autocmd("FileType", {
         vim.opt_local.colorcolumn = ""
 
         -- j/k navigate visual lines; arrow keys intentionally left as logical-line navigation
-        local opts = { expr = true, buffer = true }
+        local opts = { expr = true, buf = 0 }
         vim.keymap.set("n", "j", "v:count == 0 ? 'gj' : 'j'", opts)
         vim.keymap.set("n", "k", "v:count == 0 ? 'gk' : 'k'", opts)
-        vim.keymap.set("n", "0", "g0", { buffer = true })
-        vim.keymap.set("n", "$", "g$", { buffer = true })
-        vim.keymap.set("n", "^", "g^", { buffer = true })
+        vim.keymap.set("n", "0", "g0", { buf = 0 })
+        vim.keymap.set("n", "$", "g$", { buf = 0 })
+        vim.keymap.set("n", "^", "g^", { buf = 0 })
     end,
 })

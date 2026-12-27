@@ -16,6 +16,7 @@ local require_tbl = {
     require("migu.plugins.ui.image"),
     require("migu.plugins.ui.lualine"),
     require("migu.plugins.ui.neo-tree"),
+    require("migu.plugins.ui.oil"),
 }
 
 if file_exists(pywal_file) and display_server == "x11" then

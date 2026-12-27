@@ -2,7 +2,7 @@ return {
     keymaps = function(event)
         local map = function(keys, func, desc, mode)
             mode = mode or "n"
-            vim.keymap.set(mode, keys, func, { buffer = event.buf, desc = "LSP: " .. desc })
+            vim.keymap.set(mode, keys, func, { buf = event.buf, desc = "LSP: " .. desc })
         end
 
         local telescope = require("telescope.builtin")
@@ -12,13 +12,22 @@ return {
         -- "refactor" — chosen over gl ("language") because gr was a free
         -- namespace with no planned alternative use.
         -- https://github.com/neovim/neovim/pull/28650
+        map("gd", telescope.lsp_definitions, "definition")
+        map("gD", telescope.lsp_references, "references")
+        map("gI", telescope.lsp_implementations, "implementation")
         map("grr", telescope.lsp_references, "references")
         map("gri", telescope.lsp_implementations, "implementation")
         map("grd", telescope.lsp_definitions, "definition")
         map("grD", vim.lsp.buf.declaration, "declaration")
         map("grt", telescope.lsp_type_definitions, "type definition")
         map("gre", vim.diagnostic.open_float, "diagnostics float")
-        map("<leader>sy", telescope.lsp_document_symbols, "document symbols")
+        map("<leader>ca", vim.lsp.buf.code_action, "code action", { "n", "x" })
+        map("<leader>cr", vim.lsp.buf.rename, "rename")
+        map("<leader>cd", telescope.lsp_definitions, "definition")
+        map("<leader>cD", telescope.lsp_references, "references")
+        map("<leader>ci", telescope.lsp_implementations, "implementation")
+        map("<leader>ct", telescope.lsp_type_definitions, "type definition")
+        map("<leader>si", telescope.lsp_document_symbols, "document symbols")
         map("<leader>sW", telescope.lsp_dynamic_workspace_symbols, "workspace symbols")
 
         -- The following two autocommands are used to highlight references of the
@@ -30,13 +39,13 @@ return {
         if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_documentHighlight, event.buf) then
             local highlight_augroup = vim.api.nvim_create_augroup("lsp-highlight", { clear = false })
             vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
-                buffer = event.buf,
+                buf = event.buf,
                 group = highlight_augroup,
                 callback = vim.lsp.buf.document_highlight,
             })
 
             vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
-                buffer = event.buf,
+                buf = event.buf,
                 group = highlight_augroup,
                 callback = vim.lsp.buf.clear_references,
             })
@@ -45,7 +54,7 @@ return {
                 group = vim.api.nvim_create_augroup("lsp-detach", { clear = true }),
                 callback = function(event2)
                     vim.lsp.buf.clear_references()
-                    vim.api.nvim_clear_autocmds({ group = "lsp-highlight", buffer = event2.buf })
+                    vim.api.nvim_clear_autocmds({ group = "lsp-highlight", buf = event2.buf })
                 end,
             })
         end
@@ -65,7 +74,7 @@ return {
             "n",
             "<localleader>K",
             "<plug>(vimtex-doc-package)",
-            { desc = "Vimtex Docs", silent = true, buffer = bufnr }
+            { desc = "Vimtex Docs", silent = true, buf = bufnr }
         )
     end,
 }

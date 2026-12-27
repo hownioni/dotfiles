@@ -108,11 +108,35 @@ return {
                 local cwd = vim.uv.fs_realpath(vim.fn.expand(opts.cwd or vim.uv.cwd()))
                 if home_depth > 0 and cwd == vim.uv.fs_realpath(vim.env.HOME) then
                     vim.list_extend(cmd, { "--max-depth", tostring(home_depth) })
+                else
+                    vim.list_extend(cmd, { "--hidden", "--exclude", ".git" })
                 end
                 return cmd
             end
 
+            local function open_with_trouble(...)
+                require("trouble.sources.telescope").open(...)
+            end
+
+            local function add_to_trouble(...)
+                require("trouble.sources.telescope").add(...)
+            end
+
             require("telescope").setup({
+                defaults = {
+                    mappings = {
+                        i = {
+                            ["<C-j>"] = "move_selection_next",
+                            ["<C-k>"] = "move_selection_previous",
+                            ["<c-T>"] = open_with_trouble,
+                            ["<c-A>"] = add_to_trouble,
+                        },
+                        n = {
+                            ["<c-T>"] = open_with_trouble,
+                            ["<c-A>"] = add_to_trouble,
+                        },
+                    },
+                },
                 pickers = {
                     find_files = vim.fn.executable("fd") == 1 and { find_command = find_command } or nil,
                 },
@@ -130,11 +154,38 @@ return {
             -- See `:help telescope.builtin`
             local builtin = require("telescope.builtin")
 
+            local function project_root()
+                return vim.fs.root(vim.uv.cwd(), ".git") or vim.uv.cwd()
+            end
+
+            local function find_in_project()
+                builtin.find_files({ cwd = project_root() })
+            end
+
+            local function buffer_dir()
+                local dir = vim.fn.expand("%:p:h")
+                return vim.fn.isdirectory(dir) == 1 and dir or vim.uv.cwd()
+            end
+
+            local function find_from_here()
+                builtin.find_files({ cwd = buffer_dir() })
+            end
+
+            local function search_buffer()
+                builtin.current_buffer_fuzzy_find(require("telescope.themes").get_dropdown({
+                    winblend = 10,
+                    previewer = false,
+                }))
+            end
+
+            vim.keymap.set("n", "<leader>:", builtin.commands, { desc = "commands" })
+            vim.keymap.set("n", "<leader>'", builtin.resume, { desc = "resume last search" })
+
             -- Search
-            vim.keymap.set("n", "<leader>sw", builtin.grep_string, { desc = "search current word" })
-            vim.keymap.set("n", "<leader>sg", builtin.live_grep, { desc = "search by grep" })
-            vim.keymap.set("n", "<leader>sd", builtin.diagnostics, { desc = "search diagnostics" })
-            vim.keymap.set("n", "<leader>sr", builtin.resume, { desc = "search resume" })
+            vim.keymap.set("n", "<leader>sd", function()
+                builtin.live_grep({ cwd = buffer_dir() })
+            end, { desc = "search current directory" })
+            vim.keymap.set("n", "<leader>sr", builtin.marks, { desc = "search marks" })
             vim.keymap.set("n", "<leader>s/", function()
                 builtin.live_grep({
                     grep_open_files = true,
@@ -142,30 +193,35 @@ return {
                 })
             end, { desc = "search in open files" })
 
+            vim.keymap.set("n", "<leader>ss", search_buffer, { desc = "search current buffer" })
+            vim.keymap.set("n", "<leader>sb", search_buffer, { desc = "search current buffer" })
             vim.keymap.set("n", "<leader>/", function()
-                builtin.current_buffer_fuzzy_find(require("telescope.themes").get_dropdown({
-                    winblend = 10,
-                    previewer = false,
-                }))
-            end, { desc = "fuzzy search in current buffer" })
+                builtin.live_grep({ cwd = project_root() })
+            end, { desc = "search project" })
+            vim.keymap.set("n", "<leader>*", function()
+                builtin.grep_string({ cwd = project_root() })
+            end, { desc = "search word in project" })
 
             -- Files
-            vim.keymap.set("n", "<leader>fs", builtin.find_files, { desc = "find files" })
+            vim.keymap.set("n", "<leader><leader>", find_in_project, { desc = "find file in project" })
+            vim.keymap.set("n", "<leader>pf", find_in_project, { desc = "find file in project" })
+            vim.keymap.set("n", "<leader>.", find_from_here, { desc = "find file from here" })
+            vim.keymap.set("n", "<leader>ff", find_from_here, { desc = "find file from here" })
             vim.keymap.set("n", "<leader>fr", builtin.oldfiles, { desc = "recent files" })
-            vim.keymap.set("n", "<leader>fc", function()
+            vim.keymap.set("n", "<leader>fp", function()
                 builtin.find_files({ cwd = vim.fn.stdpath("config") })
             end, { desc = "Neovim config files" })
 
             -- Help
-            vim.keymap.set("n", "<leader>?h", builtin.help_tags, { desc = "help tags" })
-            vim.keymap.set("n", "<leader>?k", builtin.keymaps, { desc = "keymaps" })
+            vim.keymap.set("n", "<leader>hh", builtin.help_tags, { desc = "help tags" })
+            vim.keymap.set("n", "<leader>hk", builtin.keymaps, { desc = "keymaps" })
             vim.keymap.set("n", "<leader>?t", builtin.builtin, { desc = "Telescope pickers" })
 
             -- Buffers
-            vim.keymap.set("n", "<leader><leader>", builtin.buffers, { desc = "find open buffers" })
+            vim.keymap.set("n", "<leader>,", builtin.buffers, { desc = "switch buffer" })
+            vim.keymap.set("n", "<leader>bb", builtin.buffers, { desc = "switch buffer" })
 
             -- Git
-            vim.keymap.set("n", "<leader>gs", builtin.git_status, { desc = "git status" })
             vim.keymap.set("n", "<leader>gc", builtin.git_commits, { desc = "git commits" })
             vim.keymap.set("n", "<leader>gb", builtin.git_branches, { desc = "git branches" })
         end,
