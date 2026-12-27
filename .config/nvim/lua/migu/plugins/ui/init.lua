@@ -12,7 +12,7 @@ local pywal_file = vim.fn.expand("$HOME/.cache/wal/colors.sh")
 local display_server = os.getenv("XDG_SESSION_TYPE")
 
 local require_tbl = {
-    require("migu.plugins.ui.alpha"),
+    require("migu.plugins.ui.dashboard"),
     require("migu.plugins.ui.image"),
     require("migu.plugins.ui.lualine"),
     require("migu.plugins.ui.neo-tree"),
