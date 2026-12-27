@@ -40,6 +40,7 @@ Anything that injects input (`point --click`, `typeto`, `xtype`, raw `ydotool`/`
 ## 1. Start and finish every session with the helper
 1. Before mouse/keyboard work: `claude-desktop on` (optionally `on <minutes>`, default 60).
    - Sets flat pointer acceleration, turns off focus-follows-mouse, starts ydotool if needed.
+   - `on [minutes] --focus-follows-mouse` leaves focus-follows-mouse as the user has it. Use it only when the task asks for it: every pointer move, including the jump through 0,0 in `point`, can then change focus.
    - Schedules an automatic `off` as a safety net.
 2. When finished (also after errors or if the user interrupts): `claude-desktop off`.
    - Restores the user's normal niri behavior and stops ydotool only if `on` started it.

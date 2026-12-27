@@ -96,7 +96,7 @@ cmd open $set -f; rifle -p 0 $fx
 cmd open-with ${{
     clear
     set -f
-    rifle -l $fx | sed -e "s/:[a-zA-Z]*:[a-zA-Z]*:/ \| /"
+    rifle -l $fx
     read -p "open with: " method
     rifle -p $method $fx
 }}
@@ -135,6 +135,7 @@ cmd mkdgroup %{{
 
     mkdir -p -m 775 -- "$dir"
 
+    trap '~/.config/lf/scripts/transfer-notify "$?" "$dir" "$@" >/dev/null 2>&1 &' EXIT
     case $mode in
         copy)
             cp -r -- "$@" "$dir"
@@ -215,6 +216,7 @@ cmd paste &{{
     set -- $(cat ~/.local/share/lf/files)
     mode="$1"
     shift
+    trap '~/.config/lf/scripts/transfer-notify "$?" "$PWD" "$@"' EXIT
     case "$mode" in
         copy)
             cp -r --update=none -- "$@" .
@@ -243,6 +245,7 @@ cmd paste-rename %{{
         [[ "$new_name" != "$file" ]] && break
     done
 
+    trap '~/.config/lf/scripts/transfer-notify "$?" "$PWD" "$@" >/dev/null 2>&1 &' EXIT
     case "$mode" in
         copy)
             cp -r --update=none -- "$list" ./"$new_name"
@@ -256,6 +259,7 @@ cmd paste-replace &{{
     list=$(sed 1d ~/.local/share/lf/files)
     set -- _ $list; shift
     [ $# -gt 0 ] || exit
+    trap '~/.config/lf/scripts/transfer-notify "$?" "$PWD" "$@"' EXIT
     case $mode in
         copy)
             cp -r "$@" .

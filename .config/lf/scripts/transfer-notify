@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Usage: transfer-notify <exit status> <destination dir> <source>...
+status="$1"
+dest="$2"
+shift 2
+
+mapfile -d '' -t dirs < <(dirname -z -- "$@" | sort -zu)
+
+on_removable() {
+    local path dev
+    for path; do
+        # A missing path or device means the drive was unplugged mid-transfer
+        [ -e "$path" ] || return 0
+        dev="$(findmnt -nvo SOURCE -T "$path" | tail -n 1)"
+        [[ "$dev" == /dev/* ]] || continue
+        [ -b "$dev" ] || return 0
+        lsblk -snro RM,HOTPLUG "$dev" | grep -q 1 && return
+    done
+    return 1
+}
+on_removable "$dest" "${dirs[@]}" || exit 0
+
+if [ "$status" -ne 0 ]; then
+    notify-send -a lf -u critical "Transfer failed" "Not everything was transferred to $dest"
+elif sync -f -- "$dest" "${dirs[@]}"; then
+    notify-send -a lf "Transfer finished" "$# item(s) written to $dest"
+else
+    notify-send -a lf -u critical "Sync failed" "Data may not be fully written to $dest"
+fi

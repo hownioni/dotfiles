@@ -1,10 +1,34 @@
+#include <ctype.h>
 #include <dbus/dbus.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+static char *uri_to_path(const char *uri) {
+  if (strncmp(uri, "file://", 7) != 0)
+    return NULL;
+  const char *in = strchr(uri + 7, '/');
+  if (in == NULL)
+    return NULL;
+  char *path = malloc(strlen(in) + 1);
+  if (path == NULL)
+    return NULL;
+  char *out = path;
+  while (*in) {
+    if (in[0] == '%' && isxdigit((unsigned char)in[1]) &&
+        isxdigit((unsigned char)in[2])) {
+      char hex[3] = {in[1], in[2], '\0'};
+      *out++ = (char)strtol(hex, NULL, 16);
+      in += 3;
+    } else {
+      *out++ = *in++;
+    }
+  }
+  *out = '\0';
+  return path;
+}
 
 static void show_items(DBusMessage *message) {
-  // set TERMINAL to configure the terminal in which lf is opened
-  const char *term = getenv("TERMINAL");
   DBusMessageIter iter;
   dbus_message_iter_init(message, &iter);
   DBusMessageIter array;
@@ -12,11 +36,13 @@ static void show_items(DBusMessage *message) {
   while (dbus_message_iter_get_arg_type(&array) != DBUS_TYPE_INVALID) {
     const char *item;
     dbus_message_iter_get_basic(&array, &item);
-    item += 7; // remove 'file://' prefix
-    char *cmd;
-    asprintf(&cmd, "%s lf '%s' &", term, item);
-    system(cmd);
-    free(cmd);
+    char *path = uri_to_path(item);
+    if (path != NULL) {
+      // passed through the environment so the shell never parses the path
+      if (setenv("LF_DBUS_PATH", path, 1) == 0)
+        system("$TERMINAL lf \"$LF_DBUS_PATH\" &");
+      free(path);
+    }
     dbus_message_iter_next(&array);
   }
 }

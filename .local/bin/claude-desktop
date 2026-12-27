@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Temporarily adjust niri for Claude's desktop automation, then restore it.
-#   claude-desktop on [minutes]   apply overrides (auto-off after N min, default 60)
+#   claude-desktop on [minutes] [--focus-follows-mouse]
+#                                 apply overrides (auto-off after N min, default 60);
+#                                 the flag leaves focus-follows-mouse as configured
 #   claude-desktop off            restore normal niri, stop ydotool if we started it,
 #                                 refocus Claude's terminal and send a "done" notification
 #   claude-desktop status
@@ -70,9 +72,18 @@ announce_done() {
 
 case "${1:-status}" in
 on)
-    minutes="${2:-60}"
+    shift
+    minutes=60
+    keep_ffm=0
+    for arg in "$@"; do
+        case "$arg" in
+            --focus-follows-mouse) keep_ffm=1 ;;
+            ''|*[!0-9]*) echo "claude-desktop: bad argument: $arg" >&2; exit 2 ;;
+            *) minutes="$arg" ;;
+        esac
+    done
     write_on
-    ffm_disable
+    if [[ "$keep_ffm" == 1 ]]; then ffm_restore; else ffm_disable; fi
     if ! niri validate >/dev/null 2>&1; then
         write_off
         ffm_restore
@@ -122,7 +133,7 @@ status)
     if [[ -f "$STATE" ]]; then echo "on"; else echo "off"; fi
     ;;
 *)
-    echo "usage: claude-desktop on [minutes] | off | status" >&2
+    echo "usage: claude-desktop on [minutes] [--focus-follows-mouse] | off | status" >&2
     exit 2
     ;;
 esac
