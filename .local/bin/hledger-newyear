@@ -1,0 +1,29 @@
+#!/bin/bash
+# hledger newyear - close last year's journal and open this year's.
+#
+# usage: hledger newyear
+#
+#   Run in January, after entering the last December transactions.
+#   Writes the closing and opening balances in $LEDGER_FILE's directory
+#   and points ~/.hledger.conf at the new file.
+set -euo pipefail
+
+if [ $# -gt 0 ]; then
+    sed -n '2,/^set/{s/^# \{0,1\}//p}' "$0"
+    exit
+fi
+
+cd "$(dirname "$LEDGER_FILE")"
+new=$(date +%Y)
+old=$((new - 1))
+[ -e "$old.journal" ] || { echo "$PWD/$old.journal not found" >&2; exit 1; }
+[ ! -e "$new.journal" ] || { echo "$PWD/$new.journal already exists" >&2; exit 1; }
+
+opening=$(hledger -n close --open="$new" -e "$new" -f "$old.journal")
+closing=$(hledger -n close --close="$new" -e "$new" -f "$old.journal")
+printf '%s\n' "$opening" > "$new.journal"
+printf '\n%s\n' "$closing" >> "$old.journal"
+sed -i "s/\b$old\.journal/$new.journal/" ~/.hledger.conf
+
+hledger -n check --strict
+echo "closed $old.journal, opened $new.journal"

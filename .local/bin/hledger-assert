@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""hledger assert - add an entry asserting today's asset balances to the journal.
+
+usage: hledger assert [-f FILE]...
+
+  Asserts every nonzero assets account except assets:receivable, dated today.
+  The entry is appended to the first FILE (default: $LEDGER_FILE).
+"""
+import argparse, datetime, subprocess, sys
+
+def hledger(*args):
+    p = subprocess.run(['hledger', *args], capture_output=True, text=True)
+    if p.returncode: sys.exit(p.stderr.strip())
+    return p.stdout
+
+def main():
+    ap = argparse.ArgumentParser(add_help=False, usage=__doc__.split('usage: ')[1].split('\n')[0])
+    ap.add_argument('-f', '--file', action='append', default=[])
+    ap.add_argument('-h', '--help', action='store_true')
+    args = ap.parse_args()
+    if args.help:
+        print(__doc__.strip()); return
+    inputs = [a for f in args.file for a in ('-f', f)]
+    path = hledger('files', *inputs).splitlines()[0]
+    tomorrow = datetime.date.today() + datetime.timedelta(days=1)
+    entry = hledger('close', '--assert', 'assets', 'not:assets:receivable',
+                    '-e', tomorrow.isoformat(), *inputs).strip()
+    if not entry: sys.exit("no asset balances to assert")
+    with open(path, encoding='utf-8') as f: old = f.read()
+    sep = '' if not old or old.endswith('\n\n') else '\n' if old.endswith('\n') else '\n\n'
+    with open(path, 'a', encoding='utf-8') as f: f.write(sep + entry + '\n')
+    print(f"{entry}\n\nadded to {path}")
+
+if __name__ == '__main__':
+    main()

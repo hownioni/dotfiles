@@ -11,7 +11,7 @@ export CARGO_HOME="$XDG_DATA_HOME"/cargo
 
 export INPUTRC="$XDG_CONFIG_HOME"/readline/inputrc
 
-[ ! -d "$XDG_STATE_HOME"/bash/ ] && mkdir "$XDG_STATE_HOME"/bash
+[ ! -d "$XDG_STATE_HOME"/bash/ ] && mkdir -p "$XDG_STATE_HOME"/bash
 export HISTFILE="$XDG_STATE_HOME"/bash/history
 [ ! -f "$HISTFILE" ] && touch "$HISTFILE"
 
@@ -19,17 +19,17 @@ export GTK2_RC_FILES="$XDG_CONFIG_HOME"/gtk-2.0/gtkrc:"$XDG_CONFIG_HOME"/gtk-2.0
 
 export XCURSOR_PATH=/usr/share/icons:"$XDG_DATA_HOME"/icons
 
-[ ! -d "$XDG_STATE_HOME"/python ] && mkdir "$XDG_STATE_HOME"/python
+[ ! -d "$XDG_STATE_HOME"/python ] && mkdir -p "$XDG_STATE_HOME"/python
 export PYTHON_HISTORY="$XDG_STATE_HOME"/python/history
 [ ! -f "$PYTHON_HISTORY" ] && touch "$PYTHON_HISTORY"
 
 export WINEPREFIX="$XDG_DATA_HOME"/wine
 
-[ ! -d "$XDG_DATA_HOME"/npm/ ] && mkdir "$XDG_DATA_HOME"/npm
-[ ! -d "$XDG_CACHE_HOME"/npm/ ] && mkdir "$XDG_CACHE_HOME"/npm
+[ ! -d "$XDG_DATA_HOME"/npm/ ] && mkdir -p "$XDG_DATA_HOME"/npm
+[ ! -d "$XDG_CACHE_HOME"/npm/ ] && mkdir -p "$XDG_CACHE_HOME"/npm
 export NPM_CONFIG_USERCONFIG="$XDG_CONFIG_HOME"/npm/npmrc
 
-[ ! -d "$XDG_DATA_HOME"/renpy ] && mkdir "$XDG_DATA_HOME"/renpy
+[ ! -d "$XDG_DATA_HOME"/renpy ] && mkdir -p "$XDG_DATA_HOME"/renpy
 export RENPY_PATH_TO_SAVES="$XDG_DATA_HOME"/renpy
 
 export TERMINFO="$XDG_DATA_HOME"/terminfo

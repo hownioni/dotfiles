@@ -61,6 +61,6 @@ main() {
 	fi
 }
 
-if [[ -v $XDG_SESSION_TYPE ]]; then
+if [[ -v XDG_SESSION_TYPE ]]; then
 	main "$@"
 fi
