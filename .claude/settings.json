@@ -56,8 +56,11 @@
   },
   "enabledPlugins": {
     "frontend-design@anthropic-plugin-directory": true,
-    "context7@anthropic-plugin-directory": true
+    "context7@anthropic-plugin-directory": true,
+    "mattpocock-skills@claude-plugins-official": true,
+    "cc-plugin-plan@builtin": false
   },
+  "tui": "fullscreen",
   "theme": "auto",
   "editorMode": "vim",
   "autoCompactEnabled": true,
