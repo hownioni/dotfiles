@@ -48,14 +48,14 @@ The file sits in a central directory, so the next agent will **not** find it on 
 ```
 Handoff written: <absolute path>
 
-Rename this session so it's easy to find later:
-  /rename <3-6 word descriptive title>
-
 To resume in a fresh session, run:
   Read <absolute path>
+
+Clear this session, naming it so it's easy to find later:
+  /clear <3-6 word descriptive title>
 ```
 
-The `/rename` line is a chat-only suggestion — it does not go in the file. Derive the title from what the session was actually about (the same framing as the handoff's one-line title), e.g. `/rename session-handoff file output`. This makes the session findable in the session list, complementing the on-disk file.
+The `/clear` line is a chat-only suggestion — it does not go in the file. Derive the title from what the session was actually about (the same framing as the handoff's one-line title), e.g. `/clear session-handoff file output`. The name labels the session being cleared, which makes it findable in `/resume`, complementing the on-disk file.
 
 To find the most recent handoff later: `ls -t ~/.claude/handoffs/ | head`.
 
@@ -95,7 +95,7 @@ To find the most recent handoff later: `ls -t ~/.claude/handoffs/ | head`.
 
 ## Hard rules
 
-1. **Write to the file, then surface its path in chat.** The handoff is the file; the only thing chat needs is the confirmation block (path, `/rename` suggestion, resume command). Never update memory from this skill.
+1. **Write to the file, then surface its path in chat.** The handoff is the file; the only thing chat needs is the confirmation block (path, resume command, `/clear` suggestion). Never update memory from this skill.
 2. **Never invent state.** If a section has nothing to report, write "none" — do not omit the section. Structure stability is the whole point.
 3. **Absolute paths always.** The next agent may have a different working directory, and the handoff file itself lives outside the project.
 4. **If a plan file drove the session, name it first** in "Key files" so the next agent reads it before anything else.
