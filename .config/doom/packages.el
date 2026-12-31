@@ -55,3 +55,4 @@
 ;; ledger-mode with hledger: swap the ledger-only checker for the hledger one.
 (package! flycheck-ledger :disable t)
 (package! flycheck-hledger)
+(package! mermaid-mode)

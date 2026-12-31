@@ -135,5 +135,11 @@
 (use-package! flycheck-hledger
   :after (flycheck ledger-mode))
 
+;; Quitar cuando se fusione https://github.com/abrochard/mermaid-mode/pull/53
+(after! mermaid-mode
+  (define-advice mermaid--make-browser-string (:filter-return (url) current-format)
+    (string-replace "https://mermaid-js.github.io/mermaid-live-editor/#/edit/"
+                    "https://mermaid.live/edit#base64:" url)))
+
 (load! "coorgan")
 (load! "politics" "~/Documents/Politics" t)
