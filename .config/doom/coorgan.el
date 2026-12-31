@@ -14,16 +14,21 @@
 
 (defvar my/coorgan--decision nil "Título de la decisión que se está capturando.")
 
+(defun my/coorgan--decisions-dir ()
+  "docs/decisions/ del proyecto actual, o el de la planeación si está fuera de Coorgan."
+  (let ((root (doom-project-root)))
+    (expand-file-name "docs/decisions/"
+                      (if (and root (file-in-directory-p root my/coorgan-dir))
+                          root
+                        my/coorgan-dir))))
+
 (defun my/coorgan-nueva-decision ()
-  "Pide el título y devuelve la ruta de un ADR nuevo: decisiones/NNNN-slug.org.
+  "Pide el título y devuelve la ruta de un ADR nuevo: docs/decisions/NNNN-slug.org.
+Crea la carpeta y su index.org si no existen.
 El número es el mayor existente + 1, así un ADR borrado no provoca choques."
   (require 'ucs-normalize)
-  (let* ((dir (expand-file-name "docs/decisions/" my/coorgan-dir))
-         (n (1+ (apply #'max 0
-                       (mapcar (lambda (f)
-                                 (string-match my/coorgan--adr-regexp f)
-                                 (string-to-number (match-string 1 f)))
-                               (directory-files dir nil my/coorgan--adr-regexp)))))
+  (let* ((dir (my/coorgan--decisions-dir))
+         (index (expand-file-name "index.org" dir))
          (titulo (string-trim (read-string "Decisión: ")))
          (_ (when (string-empty-p titulo) (user-error "Título vacío")))
          (ascii (replace-regexp-in-string
@@ -31,8 +36,29 @@ El número es el mayor existente + 1, así un ADR borrado no provoca choques."
          (slug (string-trim (replace-regexp-in-string "[^a-z0-9]+" "-" ascii) "-" "-")))
     (when (string-empty-p slug)
       (user-error "El título necesita al menos una letra latina o un número"))
+    (make-directory dir t)
+    (unless (file-exists-p index)
+      (write-region "#+title: Decisiones\n#+BEGIN: adr-index\n#+END:\n" nil index))
     (setq my/coorgan--decision titulo)
-    (expand-file-name (format "%04d-%s.org" n slug) dir)))
+    (let ((n (1+ (apply #'max 0
+                        (mapcar (lambda (f)
+                                  (string-match my/coorgan--adr-regexp f)
+                                  (string-to-number (match-string 1 f)))
+                                (directory-files dir nil my/coorgan--adr-regexp))))))
+      (expand-file-name (format "%04d-%s.org" n slug) dir))))
+
+(defun my/coorgan-actualizar-indice ()
+  "Actualiza y guarda el index.org junto a la decisión recién capturada."
+  (unless org-note-abort
+    (let* ((index (expand-file-name
+                   "index.org"
+                   (file-name-directory (buffer-file-name (org-capture-get :buffer)))))
+           (abierto (find-buffer-visiting index))
+           (buf (or abierto (find-file-noselect index))))
+      (with-current-buffer buf
+        (org-update-all-dblocks)
+        (save-buffer))
+      (unless abierto (kill-buffer buf)))))
 
 (defun org-dblock-write:adr-index (_params)
   "Tabla de los ADRs junto al archivo actual: número, título, estado y autor."
@@ -151,7 +177,8 @@ Nombres planos: docs/decisions/0001-x.org → docs-decisions-0001-x.md."
                     "* BACKLOG %?\n%U\n%a")
                    ("cd" "Decisión (ADR nuevo)" plain
                     (file my/coorgan-nueva-decision)
-                    "#+title: %(identity my/coorgan--decision)\n#+author: hownioni\n#+date: %u\n#+estado: vigente\n\n* Contexto\n%?\n* Alternativas\n* Elegido y por qué\n")))
+                    "#+title: %(identity my/coorgan--decision)\n#+author: hownioni\n#+date: %u\n#+estado: vigente\n\n* Contexto\n%?\n* Alternativas\n* Elegido y por qué\n"
+                    :after-finalize my/coorgan-actualizar-indice)))
       (add-to-list 'org-capture-templates tpl t))))
 
 ;;; coorgan.el ends here
