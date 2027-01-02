@@ -6,6 +6,8 @@
 #   Run in January, after entering the last December transactions.
 #   Writes the closing and opening balances in $LEDGER_FILE's directory
 #   and points ~/.hledger.conf at the new file.
+#   The new file starts with a comment block listing the accounts and
+#   descriptions used 4+ times last year, for NanoLedger's autocomplete.
 set -euo pipefail
 
 if [ $# -gt 0 ]; then
@@ -21,7 +23,38 @@ old=$((new - 1))
 
 opening=$(hledger -n close --open="$new" -e "$new" -f "$old.journal")
 closing=$(hledger -n close --close="$new" -e "$new" -f "$old.journal")
-printf '%s\n' "$opening" > "$new.journal"
+names=$(hledger -n print -O csv -f "$old.journal" | python3 -c '
+import csv, sys
+from collections import Counter
+
+year, opening = sys.argv[1:]
+opened = {line.strip().split("  ")[0] for line in opening.splitlines()[1:]}
+accounts, payees, seen = Counter(), Counter(), set()
+for row in csv.DictReader(sys.stdin):
+    comment = " ".join(row["comment"].split())
+    if "clopen:" in comment or "assert:" in comment:
+        continue
+    accounts[row["account"]] += 1
+    if row["txnidx"] in seen:
+        continue
+    seen.add(row["txnidx"])
+    payee, note, _ = row["description"].partition("|")
+    payee = payee.strip()
+    if comment and not note:
+        payee += "  ; " + comment
+    if payee and "trip:" not in comment:
+        payees[payee] += 1
+
+print("comment")
+print(f"{year}-12-31 accounts")
+for name in sorted(a for a, n in accounts.items() if n >= 4 and a not in opened):
+    print("    " + name)
+print()
+for name in sorted(p for p, n in payees.items() if n >= 4):
+    print(f"{year}-12-31 * {name}")
+print("end comment")
+' "$old" "$opening")
+printf '%s\n\n%s\n' "$names" "$opening" > "$new.journal"
 printf '\n%s\n' "$closing" >> "$old.journal"
 sed -i "s/\b$old\.journal/$new.journal/" ~/.hledger.conf
 
